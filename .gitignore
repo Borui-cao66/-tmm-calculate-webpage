@@ -1,0 +1,22 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# 运行时生成数据（数据库、图表、报告、密钥）
+data/
+data/*.db
+data/charts/
+data/reports/
+data/.secret.key
+data/app.log
+
+# 前端无需构建产物
+
+# IDE
+.idea/
+.vscode/

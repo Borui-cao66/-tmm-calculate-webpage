@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>复合薄膜性能计算平台</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- 顶部：纯文字 Logo，唯一视觉焦点，不使用任何图形图标 -->
+  <header class="topbar">
+    <div class="logo logo-text-only" aria-label="复合薄膜性能计算平台">
+      <div class="logo-text">
+        <span class="logo-title">复合薄膜性能计算平台</span>
+        <span class="logo-sub">TMM Calculator · 温室覆盖膜光学/热学分析</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Tab 导航 -->
+  <nav class="tabs" role="tablist" aria-label="功能模块">
+    <button class="tab-btn active" role="tab" data-tab="materials" aria-selected="true">材料库</button>
+    <button class="tab-btn" role="tab" data-tab="calculation" aria-selected="false">性能计算</button>
+    <button class="tab-btn" role="tab" data-tab="crops" aria-selected="false">作物匹配</button>
+    <button class="tab-btn" role="tab" data-tab="ai" aria-selected="false">AI 分析</button>
+    <button class="tab-btn" role="tab" data-tab="records" aria-selected="false">历史对比</button>
+    <button class="tab-btn" role="tab" data-tab="charts" aria-selected="false">科研图表</button>
+    <button class="tab-btn" role="tab" data-tab="report" aria-selected="false">报告导出</button>
+    <button class="tab-btn" role="tab" data-tab="settings" aria-selected="false">设置</button>
+  </nav>
+
+  <!-- 内容区 -->
+  <main id="content" class="content">
+    <section id="tab-materials" class="tab-panel active" role="tabpanel" aria-label="材料库"></section>
+    <section id="tab-calculation" class="tab-panel" role="tabpanel" aria-label="性能计算"></section>
+    <section id="tab-crops" class="tab-panel" role="tabpanel" aria-label="作物匹配"></section>
+    <section id="tab-ai" class="tab-panel" role="tabpanel" aria-label="AI 分析"></section>
+    <section id="tab-records" class="tab-panel" role="tabpanel" aria-label="历史对比"></section>
+    <section id="tab-charts" class="tab-panel" role="tabpanel" aria-label="科研图表"></section>
+    <section id="tab-report" class="tab-panel" role="tabpanel" aria-label="报告导出"></section>
+    <section id="tab-settings" class="tab-panel" role="tabpanel" aria-label="设置"></section>
+  </main>
+
+  <footer class="footer">
+    数据来源与参考文献请在各功能模块中查看；计算结果仅供科研参考。
+  </footer>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/chart_interactive.js"></script>
+  <script src="js/tab_materials.js"></script>
+  <script src="js/tab_calculation.js"></script>
+  <script src="js/tab_charts.js"></script>
+  <script src="js/tab_records.js"></script>
+  <script src="js/tab_crops.js"></script>
+  <script src="js/tab_ai.js"></script>
+  <script src="js/tab_report.js"></script>
+  <script src="js/settings.js"></script>
+</body>
+</html>
