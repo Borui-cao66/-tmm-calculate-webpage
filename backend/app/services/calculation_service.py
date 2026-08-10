@@ -342,8 +342,8 @@ def calculate(db: Session, request: CalculationRequest) -> CalculationResult:
         a_vals.append(a)
         if algo != _ALGO_TMM:
             reason = (
-                f"层 {inc_indices} 单程透过率低于阈值 {COHERENCY_THRESHOLD}，"
-                "按非相干处理"
+                f"层 {inc_indices} 按非相干处理"
+                f"（单程透过率低于阈值 {COHERENCY_THRESHOLD} 或厚膜去相干）"
             )
             degrade_events.append((i, algo, reason))
 

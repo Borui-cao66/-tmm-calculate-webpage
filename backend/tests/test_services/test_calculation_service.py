@@ -164,9 +164,10 @@ def test_calculate_full_pipeline(seeded) -> None:
     assert result.spectral_summary.visible_mean_t is not None
     assert result.spectral_summary.longwave_mean_t is not None
 
-    # 数据范围恰好覆盖 → 无降级
-    assert result.degraded.triggered is False
-    assert result.degraded.events == []
+    # 数据范围恰好覆盖 → 无外推降级；但 100µm/200µm 厚膜 d/λ>2 → 按非相干处理
+    assert result.degraded.triggered is True
+    assert any(e.algorithm == "incoherent" for e in result.degraded.events)
+    assert not any(e.algorithm == "extrapolation" for e in result.degraded.events)
 
 
 def test_calculate_energy_conservation(seeded) -> None:
@@ -250,9 +251,13 @@ def test_degradation_chain_pathological(seeded) -> None:
 
 
 def test_calculate_extrapolation_warning(seeded) -> None:
-    """光学数据未覆盖全区间 → 降级记录外推事件，仍可完成计算。"""
+    """光学数据未覆盖全区间 → 降级记录外推事件，仍可完成计算。
+
+    PE 数据已覆盖默认全网格（300~25000nm），改用数据范围受限的 PVC
+    （400~19942nm）验证外推警告。
+    """
     request = CalculationRequest(
-        layers=[LayerIn(material_id=_pe_id(), thickness=100.0, unit="μm")],
+        layers=[LayerIn(material_id=_pvc_id(), thickness=100.0, unit="μm")],
         config=CalculationConfigIn(
             sample_points=30, wavelength_min_nm=300.0, wavelength_max_nm=25000.0
         ),

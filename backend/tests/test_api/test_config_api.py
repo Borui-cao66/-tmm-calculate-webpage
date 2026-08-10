@@ -53,7 +53,7 @@ def test_defaults_initial(client) -> None:
     assert body["lw_band_max_nm"] == 14000.0
     assert body["blackbody_temp_k"] == 300.0
     assert body["energy_tol"] == 0.005
-    assert body["n_out"] == 1.5
+    assert body["n_out"] == 1.0
 
 
 def test_defaults_save_partial_and_readback(client) -> None:

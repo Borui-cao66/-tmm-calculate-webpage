@@ -3,8 +3,9 @@
 以 app.algorithms.tmm_reference（tmm v0.2.0 vendored）的 coh_tmm / inc_tmm
 为唯一光学内核：
 
-- 单程透过率阈值判定每层相干性：P = exp(-4π·d·Im(n·cosθ)/λ)，P < 阈值
-  （默认 0.01）的层判为非相干 'i'，其余为相干 'c'；
+- 按相干性判定每层：单程透过率阈值 P = exp(-4π·d·Im(n·cosθ)/λ)，P < 阈值
+  （默认 0.01）判为非相干；物理厚度 d/λ > COHERENT_MAX_THICKNESS_RATIO
+  （厚膜去相干，避免厚透明层出现非物理干涉条纹）同样判为非相干；
 - 全部相干时 inc_tmm 退化为单堆栈 coh_tmm（算法名 "tmm"）；
 - 存在非相干层时走 inc_tmm 部分相干计算（算法名 "incoherent"）；
 - 保留稳定性自检（有限/非负/能量守恒）：失败且存在非相干层时，全层按
@@ -22,6 +23,11 @@ from app.algorithms.tmm_reference import inc_tmm, list_snell
 
 # 单程透过率阈值：P < 该值判为非相干层（'i'）
 COHERENCY_THRESHOLD = 0.01
+
+# 物理厚度 / 波长上限：d/λ 超过该值判为非相干层（厚膜去相干）。
+# 理由：膜厚远大于波长时，实际膜厚不均匀（通常 ±1~2%）会使相位随机化，
+# 干涉条纹被平均掉；厚透明层继续按相干计算会出现非物理的 Fabry-Perot 条纹。
+COHERENT_MAX_THICKNESS_RATIO = 2.0
 
 _ALGO_TMM = "tmm"
 _ALGO_INCOHERENT = "incoherent"
@@ -52,7 +58,11 @@ def decide_coherency(
     n_out: float = 1.5,
     angle_deg: float = 0.0,
 ) -> list[str]:
-    """按单程透过率阈值判定各层相干性，返回 'c'/'i' 列表（与 n_list 同序）。
+    """判定各层相干性，返回 'c'/'i' 列表（与 n_list 同序）。
+
+    判为非相干（'i'）的条件（任一满足）：
+    - 单程透过率低于阈值：P = exp(-4π·d·Im(n·cosθ)/λ) < COHERENCY_THRESHOLD；
+    - 物理厚度远超波长：d/λ > COHERENT_MAX_THICKNESS_RATIO。
 
     角度与衰减因子均按参考库约定（scimath 复数角），保证判定与 inc_tmm
     内部计算一致。
@@ -62,6 +72,10 @@ def decide_coherency(
     th_list = list_snell(np.asarray(full_n, dtype=complex), th_0)  # type: ignore[no-untyped-call]
     coherency: list[str] = []
     for i, n in enumerate(full_n[1:-1]):
+        d = thickness_nm[i]
+        if d / wavelength_nm > COHERENT_MAX_THICKNESS_RATIO:
+            coherency.append("i")
+            continue
         p = _single_pass_transmittance(n, thickness_nm[i], wavelength_nm, np.cos(th_list[i + 1]))
         coherency.append("i" if p < COHERENCY_THRESHOLD else "c")
     return coherency

@@ -39,7 +39,7 @@ class CaseConfig:
     """算例完整配置快照（报告须包含，保证可复现）。"""
 
     n0: float = 1.0  # 入射介质折射率（默认空气）
-    n_out: float = 1.5  # 出射介质折射率（默认 1.5）
+    n_out: float = 1.0  # 出射介质折射率（默认空气：自由薄膜场景）
     angle_deg: float = 0.0  # 入射角（°）
     polarization: str = "s"  # "s" / "p"
     wavelength_min_nm: float = 300.0

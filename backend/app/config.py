@@ -33,7 +33,7 @@ DEFAULT_BLACKBODY_TEMP_K = 300.0  # 黑体温度（K）
 DEFAULT_ENERGY_TOL = 0.005  # 能量守恒容差
 DEFAULT_MATCH_WEIGHT_SPECTRAL = 0.5  # 光谱匹配权重
 DEFAULT_MATCH_WEIGHT_ENV = 0.5  # 环境适应权重
-DEFAULT_EXIT_MEDIUM_INDEX = 1.5  # 出射介质折射率
+DEFAULT_EXIT_MEDIUM_INDEX = 1.0  # 出射介质折射率（默认空气：自由薄膜两侧空气）
 MAX_LAYERS = 10  # 最大层数
 
 # ---- app_config 键名（详细设计 §4.7）-----------------------------------------

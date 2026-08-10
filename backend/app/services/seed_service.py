@@ -1,4 +1,9 @@
-"""种子数据幂等导入：应用首次启动时写入内置材料与作物。"""
+"""种子数据幂等导入：应用首次启动时写入内置材料与作物。
+
+内置材料（builtin）的光学数据以代码中的种子源为准：已存在的内置材料
+若光学数据与种子不一致（如数据修正后的 PE/LDPE 光谱），启动时自动刷新，
+保证线上数据与代码同步；用户自定义材料不受影响。
+"""
 
 from __future__ import annotations
 
@@ -11,9 +16,43 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
 
+def _optical_matches(
+    db: Session, material_id: str, optical: list[dict[str, Any]]
+) -> bool:
+    """内置材料光学数据是否与种子一致（点数与逐点 n/k/波长均相同）。"""
+    rows = (
+        db.query(MaterialOptical)
+        .filter_by(material_id=material_id)
+        .order_by(MaterialOptical.wavelength_nm)
+        .all()
+    )
+    if len(rows) != len(optical):
+        return False
+    for row, point in zip(rows, optical, strict=True):
+        if (
+            abs(row.wavelength_nm - point["wavelength_nm"]) > 1e-9
+            or abs(row.n - point["n"]) > 1e-12
+            or abs(row.k - point["k"]) > 1e-12
+        ):
+            return False
+    return True
+
+
+def _sync_builtin_material(
+    db: Session, mid: str, item_copy: dict[str, Any], optical: list[dict[str, Any]]
+) -> None:
+    """刷新已存在内置材料的光学数据与来源标注（源数据以代码为准）。"""
+    db.query(MaterialOptical).filter_by(material_id=mid).delete()
+    db.add_all(MaterialOptical(material_id=mid, **point) for point in optical)
+    material = db.get(Material, mid)
+    if material is not None and "source" in item_copy:
+        material.source = item_copy["source"]
+
+
 def seed_default_data(db: Session) -> dict[str, int]:
     """幂等导入种子数据；按稳定 id 跳过已存在记录。
 
+    已存在的内置材料若光学数据与种子不一致则自动刷新（不重复计数）。
     返回本批次实际新增计数 {"materials": int, "crops": int}。
     """
     added: dict[str, int] = {"materials": 0, "crops": 0}
@@ -21,7 +60,10 @@ def seed_default_data(db: Session) -> dict[str, int]:
         item_copy: dict[str, Any] = dict(item)
         optical = item_copy.pop("optical")
         mid = seed_id("material", item_copy["name"])
-        if db.get(Material, mid) is not None:
+        material = db.get(Material, mid)
+        if material is not None:
+            if material.builtin and not _optical_matches(db, mid, optical):
+                _sync_builtin_material(db, mid, item_copy, optical)
             continue
         db.add(Material(id=mid, builtin=True, **item_copy))
         db.add_all(

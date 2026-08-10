@@ -18,10 +18,12 @@ MAT_PE = "聚乙烯膜（PE）"
 MAT_EVA = "乙烯-醋酸乙烯酯膜（EVA）"
 
 # ---- 解析算例（C1~C3）用小波长范围，降低轨 B 计算成本 -------------------------
+# C1~C3 描述为玻璃基底（出射介质 n=1.5），显式指定 n_out 与描述一致。
 _ANALYTIC_CONFIG = CaseConfig(
     wavelength_min_nm=400.0,
     wavelength_max_nm=1000.0,
     sample_points=200,
+    n_out=1.5,
 )
 
 # 典型棚膜算例（C4/C5）用默认全光谱范围（300 nm ~ 25 μm）

@@ -102,3 +102,27 @@ def test_invalid_input_raises() -> None:
 def test_threshold_constant() -> None:
     """阈值常量取值 0.01（决策契约）。"""
     assert pytest.approx(0.01) == COHERENCY_THRESHOLD
+
+
+def test_thick_transparent_layer_incoherent() -> None:
+    """厚透明层（d/λ > 2）：无吸收也判非相干，避免非物理干涉条纹。
+
+    100µm PE 在 5µm：d/λ=20，单程透过率 P=1（k=0）。物理上厚膜去相干，
+    结果应为非相干双界面值：T=2n/(n²+1)≈0.9207，R≈0.0793（n=1.51，空气出射）。
+    """
+    n = complex(1.51, 0.0)
+    r, t, a, algo, inc = compute([n], [100_000.0], 5000.0, n_out=1.0)
+    assert algo == "incoherent"
+    assert inc == (0,)
+    assert r == pytest.approx(0.0793, abs=1e-4)  # 双界面非相干反射
+    assert t == pytest.approx(0.9207, abs=1e-4)
+    assert a == pytest.approx(0.0, abs=1e-9)
+    assert r + t + a == pytest.approx(1.0, abs=1e-9)
+
+
+def test_thin_transparent_layer_still_coherent() -> None:
+    """薄透明层（d/λ < 2）：保持相干计算（干涉条纹物理存在）。"""
+    n = complex(1.51, 0.0)
+    _, _, _, algo, inc = compute([n], [300.0], 600.0)
+    assert algo == "tmm"
+    assert inc == ()

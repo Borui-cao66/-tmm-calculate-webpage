@@ -8,6 +8,9 @@ tmm 0.2.0 约定：
 
 tmm 为可选依赖：未安装时 available() 返回 False，spectrum() 抛
 ReferenceUnavailable，runner 捕获后在报告中标注。
+
+相干性判定与线上管线保持一致（app.algorithms.optical_pipeline.decide_coherency）：
+存在非相干层时改用 tmm.inc_tmm 部分相干计算，保证"验证的就是用户用的"。
 """
 
 from __future__ import annotations
@@ -53,6 +56,31 @@ def coherent_tmm(
     theta0 = math.radians(angle_deg)
     try:
         result = tmm.coh_tmm(polarization, n_list, d_list, theta0, wavelength_nm)
+    except (ValueError, AssertionError) as exc:
+        raise ReferenceUnavailable(f"tmm 库计算失败：{exc}") from exc
+    return float(result["R"]), float(result["T"])
+
+
+def incoherent_tmm(
+    polarization: str,
+    n_list: list[complex],
+    d_list: list[float],
+    c_list: list[str],
+    angle_deg: float,
+    wavelength_nm: float,
+) -> tuple[float, float]:
+    """单点部分相干 TMM（inc_tmm），返回 (R, T)。
+
+    c_list 与 n_list 等长：首尾固定 "i"（入射/出射半无限介质），中间层
+    "c"/"i" 由相干性判定给出。角度换算为弧度。
+    """
+    if not available():
+        raise ReferenceUnavailable("tmm 库未安装（pip install tmm）")
+    import tmm  # 延迟导入：仅在使用时加载
+
+    theta0 = math.radians(angle_deg)
+    try:
+        result = tmm.inc_tmm(polarization, n_list, d_list, c_list, theta0, wavelength_nm)
     except (ValueError, AssertionError) as exc:
         raise ReferenceUnavailable(f"tmm 库计算失败：{exc}") from exc
     return float(result["R"]), float(result["T"])
@@ -122,6 +150,32 @@ def spectrum(
             n_list_at_wl = _resolve_n_list_at_wl(case, float(wl), resolve)
         else:
             n_list_at_wl = n_list
+        # 与线上管线同一相干性判定；存在非相干层时用 inc_tmm
+        if has_material:
+            from app.algorithms.optical_pipeline import decide_coherency
+
+            thickness = [layer.thickness_nm for layer in case.layers]
+            coherency = decide_coherency(
+                n_list_at_wl[1:-1],
+                thickness,
+                float(wl),
+                n0=cfg.n0,
+                n_out=cfg.n_out,
+                angle_deg=cfg.angle_deg,
+            )
+            if any(c == "i" for c in coherency):
+                c_list = ["i", *coherency, "i"]
+                r, t = incoherent_tmm(
+                    cfg.polarization,
+                    n_list_at_wl,
+                    d_list,
+                    c_list,
+                    cfg.angle_deg,
+                    float(wl),
+                )
+                r_vals.append(r)
+                t_vals.append(t)
+                continue
         r, t = coherent_tmm(
             cfg.polarization, n_list_at_wl, d_list, cfg.angle_deg, float(wl)
         )
