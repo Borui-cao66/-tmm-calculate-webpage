@@ -326,6 +326,16 @@ window.App = window.App || {};
     if (spectrumReady) {
       html +=
         '<div class="chart-box"><figure>' +
+        '<div class="spectrum-mode-toggle" id="calc-spectrum-mode" role="radiogroup" aria-label="曲线显示模式">' +
+        // 顺序：单选在前 → 双选居中 → 三选（全部显示）最后
+        '  <label class="mode-option"><input type="radio" name="calc-spectrum-mode" value="t"><span class="mode-label">仅透射率</span></label>' +
+        '  <label class="mode-option"><input type="radio" name="calc-spectrum-mode" value="a"><span class="mode-label">仅吸收率</span></label>' +
+        '  <label class="mode-option"><input type="radio" name="calc-spectrum-mode" value="r"><span class="mode-label">仅反射率</span></label>' +
+        '  <label class="mode-option"><input type="radio" name="calc-spectrum-mode" value="all"><span class="mode-label">透射率+吸收率</span></label>' +
+        '  <label class="mode-option"><input type="radio" name="calc-spectrum-mode" value="tr"><span class="mode-label">透射率+反射率</span></label>' +
+        '  <label class="mode-option"><input type="radio" name="calc-spectrum-mode" value="ar"><span class="mode-label">吸收率+反射率</span></label>' +
+        '  <label class="mode-option"><input type="radio" name="calc-spectrum-mode" value="full" checked><span class="mode-label">全部显示（T+R+A）</span></label>' +
+        '</div>' +
         '<div id="' + spectrumBoxId + '"></div>' +
         '<figcaption>光谱曲线图（T/R/A）· 悬停图表区域查看数值' +
         '<span id="calc-spectrum-download"></span></figcaption>' +
@@ -349,7 +359,7 @@ window.App = window.App || {};
 
     // 渲染交互式光谱图并异步附加 PNG 下载链接
     if (spectrumReady) {
-      App.spectrum.create(document.getElementById(spectrumBoxId), {
+      var spectrumChart = App.spectrum.create(document.getElementById(spectrumBoxId), {
         wavelengths_nm: optical.wavelengths_nm,
         transmittance: optical.transmittance,
         reflectance: optical.reflectance,
@@ -361,6 +371,27 @@ window.App = window.App || {};
         par_mean_t: result.par ? result.par.t_par : null,
         emissivity: result.longwave ? result.longwave.emissivity : null,
       });
+      // 曲线显示模式切换：单选按钮 → chart.setMode，实时重绘
+      var modeToggle = document.getElementById('calc-spectrum-mode');
+      if (modeToggle && spectrumChart && spectrumChart.setMode) {
+        // 切换新模式
+        modeToggle.addEventListener('change', function (evt) {
+          if (evt.target && evt.target.name === 'calc-spectrum-mode') {
+            spectrumChart.setMode(evt.target.value);
+          }
+        });
+        // 再次点击当前已选中的模式按钮 → 取消该模式，回到全部显示
+        modeToggle.addEventListener('click', function (evt) {
+          if (evt.target && evt.target.name === 'calc-spectrum-mode' && spectrumChart.getMode &&
+              evt.target.value === spectrumChart.getMode()) {
+            var fullRadio = modeToggle.querySelector('input[name="calc-spectrum-mode"][value="full"]');
+            if (fullRadio) {
+              fullRadio.checked = true;
+            }
+            spectrumChart.setMode('full');
+          }
+        });
+      }
       try {
         var specFiles = await api.post('/api/charts/spectrum', {
           wavelengths_nm: optical.wavelengths_nm,

@@ -25,6 +25,17 @@ window.App = window.App || {};
   var AXIS_COLOR = '#333333';
   var TEXT_COLOR = '#222222';
 
+  // 曲线显示模式：'all'=T+A 同时显示；'t'=仅透射率；'a'=仅吸收率；
+  // 'r'=仅反射率；'tr'=透射率+反射率；'ar'=吸收率+反射率；'full'=T+R+A 全部显示
+  var MODE_ALL = 'all';
+  var MODE_T = 't';
+  var MODE_A = 'a';
+  var MODE_R = 'r';
+  var MODE_TR = 'tr';
+  var MODE_AR = 'ar';
+  var MODE_FULL = 'full';
+  var VALID_MODES = [MODE_ALL, MODE_T, MODE_A, MODE_R, MODE_TR, MODE_AR, MODE_FULL];
+
   // 图例（含轴标签/标题）文案：与后端 app/charts/i18n.py 保持一致
   function strings(lang) {
     var zh = lang !== 'en';
@@ -142,6 +153,8 @@ window.App = window.App || {};
     var lang = data.lang || 'zh';
     var logX = !!data.log_x;
     var txt = strings(lang);
+    // 当前曲线显示模式（'all'/'t'/'a'/'r'/'tr'/'ar'/'full'），非法值回退到 'full'
+    var mode = VALID_MODES.indexOf(data.mode) >= 0 ? data.mode : MODE_FULL;
 
     // 横轴范围：数据最小/最大值 ±5% 边距（与后端 chart_service 一致）
     var xs = data.wavelengths_nm;
@@ -181,6 +194,8 @@ window.App = window.App || {};
     var dpr = window.devicePixelRatio || 1;
     var geom = null;
     var rafPending = false;
+    // 当前悬停状态（requestAnimationFrame 统一消费；mouseleave 时设为 null 即可清空）
+    var hover = null; // { wl_nm: number, t: number, r: number, a: number, px: number }
     // Y 轴比例分度刻度（0~1，间隔 0.2）：drawPlot 与 drawAxes 共用
     var yTicks = [0, 0.2, 0.4, 0.6, 0.8, 1.0];
 
@@ -212,10 +227,59 @@ window.App = window.App || {};
       drawPlot();
       drawAxes();
       drawLegendAndAnnotation();
+      drawHoverMarkers();
     }
 
     function yToPx(y) {
       return geom.bottom - ((y - geom.ymin) / (geom.ymax - geom.ymin)) * geom.height;
+    }
+
+    // 按当前显示模式返回需要绘制的曲线系列（T 蓝色 / R 橙色 / A 绿色，与图例一致）
+    function visibleSeries() {
+      var tSer = { xs: data.wavelengths_nm, ys: data.transmittance, color: COLORS[0] };
+      var rSer = { xs: data.wavelengths_nm, ys: data.reflectance, color: COLORS[1] };
+      var aSer = { xs: data.wavelengths_nm, ys: data.absorptance, color: COLORS[2] };
+      if (mode === MODE_T) {
+        return [tSer];
+      }
+      if (mode === MODE_A) {
+        return [aSer];
+      }
+      if (mode === MODE_R) {
+        return [rSer];
+      }
+      if (mode === MODE_TR) {
+        return [tSer, rSer];
+      }
+      if (mode === MODE_AR) {
+        return [aSer, rSer];
+      }
+      if (mode === MODE_FULL) {
+        return [tSer, rSer, aSer];
+      }
+      return [tSer, aSer];
+    }
+
+    // 当前模式可见的 (数值, 颜色) 对：悬停圆点与提示窗共用
+    function visibleHoverValues() {
+      var out = [];
+      // full（全部显示）：按 T/R/A 顺序
+      if (mode === MODE_FULL) {
+        out.push({ value: hover.t, color: COLORS[0], key: 'T' });
+        out.push({ value: hover.r, color: COLORS[1], key: 'R' });
+        out.push({ value: hover.a, color: COLORS[2], key: 'A' });
+        return out;
+      }
+      if (mode === MODE_ALL || mode === MODE_T || mode === MODE_TR) {
+        out.push({ value: hover.t, color: COLORS[0], key: 'T' });
+      }
+      if (mode === MODE_ALL || mode === MODE_A || mode === MODE_AR) {
+        out.push({ value: hover.a, color: COLORS[2], key: 'A' });
+      }
+      if (mode === MODE_R || mode === MODE_TR || mode === MODE_AR) {
+        out.push({ value: hover.r, color: COLORS[1], key: 'R' });
+      }
+      return out;
     }
 
     function drawBand(x1, x2, color) {
@@ -259,12 +323,8 @@ window.App = window.App || {};
         ctx.stroke();
       }
 
-      // 三条曲线
-      var series = [
-        { xs: data.wavelengths_nm, ys: data.transmittance, color: COLORS[0] },
-        { xs: data.wavelengths_nm, ys: data.reflectance, color: COLORS[1] },
-        { xs: data.wavelengths_nm, ys: data.absorptance, color: COLORS[2] },
-      ];
+      // 曲线（按当前显示模式绘制：T 蓝色 / R 橙色 / A 绿色）
+      var series = visibleSeries();
       for (var s = 0; s < series.length; s += 1) {
         var ser = series[s];
         ctx.strokeStyle = ser.color;
@@ -356,12 +416,28 @@ window.App = window.App || {};
     }
 
     function drawLegendAndAnnotation() {
-      // 图例（坐标框内右上角，半透明白背景防曲线叠加遮挡）：T/R/A 线 + 两个色块
-      var lines = [
-        { kind: 'line', color: COLORS[0], label: txt.transmittance },
-        { kind: 'line', color: COLORS[1], label: txt.reflectance },
-        { kind: 'line', color: COLORS[2], label: txt.absorptance },
-      ];
+      // 图例（坐标框内右上角，半透明白背景防曲线叠加遮挡）：按当前显示模式列 T/R/A 线 + 波段色块
+      var lines = [];
+      if (mode === MODE_T) {
+        lines.push({ kind: 'line', color: COLORS[0], label: txt.transmittance });
+      } else if (mode === MODE_A) {
+        lines.push({ kind: 'line', color: COLORS[2], label: txt.absorptance });
+      } else if (mode === MODE_R) {
+        lines.push({ kind: 'line', color: COLORS[1], label: txt.reflectance });
+      } else if (mode === MODE_TR) {
+        lines.push({ kind: 'line', color: COLORS[0], label: txt.transmittance });
+        lines.push({ kind: 'line', color: COLORS[1], label: txt.reflectance });
+      } else if (mode === MODE_AR) {
+        lines.push({ kind: 'line', color: COLORS[2], label: txt.absorptance });
+        lines.push({ kind: 'line', color: COLORS[1], label: txt.reflectance });
+      } else if (mode === MODE_FULL) {
+        lines.push({ kind: 'line', color: COLORS[0], label: txt.transmittance });
+        lines.push({ kind: 'line', color: COLORS[1], label: txt.reflectance });
+        lines.push({ kind: 'line', color: COLORS[2], label: txt.absorptance });
+      } else {
+        lines.push({ kind: 'line', color: COLORS[0], label: txt.transmittance });
+        lines.push({ kind: 'line', color: COLORS[2], label: txt.absorptance });
+      }
       if (data.par_band) {
         lines.push({ kind: 'patch', color: PAR_BAND_COLOR, label: txt.par_region + ' (' + data.par_band[0] + '~' + data.par_band[1] + ' nm)' });
       }
@@ -460,11 +536,72 @@ window.App = window.App || {};
       }
     }
 
+    // ---- 悬停标记：垂线 + T/R/A 三个圆点 + X 轴菱形（仅当 hover 非空时绘制） ----
+    function drawHoverMarkers() {
+      if (!hover) return;
+      var hpx = hover.px;
+      if (hpx < geom.left) hpx = geom.left;
+      if (hpx > geom.right) hpx = geom.right;
+
+      // 1) 垂直指引线（细灰虚线，贯穿绘图区）
+      ctx.save();
+      ctx.strokeStyle = 'rgba(120, 120, 120, 0.55)';
+      ctx.lineWidth = 0.8;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(hpx, geom.top);
+      ctx.lineTo(hpx, geom.bottom);
+      ctx.stroke();
+      ctx.restore();
+
+      // 2) 可见曲线（T/A，按模式）的悬停目标点：各自对应色描边，白色填充空心圆
+      var hoverVals = visibleHoverValues();
+      for (var s = 0; s < hoverVals.length; s += 1) {
+        var py = yToPx(hoverVals[s].value);
+        if (py < geom.top - 6) py = geom.top - 6;
+        if (py > geom.bottom + 6) py = geom.bottom + 6;
+        // 外圈：曲线本色粗描边
+        ctx.beginPath();
+        ctx.arc(hpx, py, 6, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = hoverVals[s].color;
+        ctx.stroke();
+        // 内圈：本色实心小圆点，像示例图里的红色中心
+        ctx.beginPath();
+        ctx.arc(hpx, py, 2.6, 0, Math.PI * 2);
+        ctx.fillStyle = hoverVals[s].color;
+        ctx.fill();
+      }
+
+      // 3) X 轴菱形标记（钻石形，与曲线配色一致，示例图中是蓝色菱形）
+      var dx = 7;
+      var baseY = geom.bottom;
+      ctx.save();
+      ctx.fillStyle = COLORS[0];
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(hpx, baseY + dx + 1);
+      ctx.lineTo(hpx + dx, baseY + 1);
+      ctx.lineTo(hpx, baseY - dx + 1);
+      ctx.lineTo(hpx - dx, baseY + 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
     function handleMove(evt) {
       var rect = canvas.getBoundingClientRect();
       var mx = evt.clientX - rect.left;
       var my = evt.clientY - rect.top;
       if (!geom || mx < geom.left || mx > geom.right || my < geom.top || my > geom.bottom) {
+        if (hover !== null) {
+          hover = null;
+          scheduleRedraw(false);
+        }
         tip.style.display = 'none';
         return;
       }
@@ -472,40 +609,100 @@ window.App = window.App || {};
       var t = interpolate(wl, data.wavelengths_nm, data.transmittance);
       var r = interpolate(wl, data.wavelengths_nm, data.reflectance);
       var a = interpolate(wl, data.wavelengths_nm, data.absorptance);
-      // 提示内容：横轴波长置前（取整 nm），后跟 T/R/A（两位小数）
-      tip.textContent = 'λ: ' + Math.round(wl) + ' nm | T: ' + t.toFixed(2) + ' | R: ' + r.toFixed(2) + ' | A: ' + a.toFixed(2);
+      // 统一的悬停状态（供 Canvas 标记点 + tooltip 共用）
+      hover = {
+        wl_nm: wl,
+        px: toPx(wl, geom, logX), // 精确对齐该波长的 x 像素
+        t: t,
+        r: r,
+        a: a,
+        mx: mx,
+        my: my,
+        rectW: rect.width,
+        rectH: rect.height,
+      };
+
+      renderTooltip();
       tip.style.display = 'block';
 
-      // 定位：跟随光标 + 偏移，接近边缘时自动翻转防越界
-      var offset = 14;
+      // 定位：优先把 tooltip 放在"鼠标右上方"；若右/上空间不够则翻转，避免遮挡关键曲线
       var tipW = tip.offsetWidth;
       var tipH = tip.offsetHeight;
-      var left = mx + offset;
-      var top = my + offset;
-      if (left + tipW > rect.width) {
-        left = mx - offset - tipW;
+      var gapX = 16; // 与垂线/鼠标点的水平间距
+      var gapY = 14; // 垂直间距
+      var left = hover.px + gapX; // 对齐目标点右侧（而非鼠标），更有视觉关联
+      var top = my - tipH - gapY; // 优先鼠标上方
+
+      // 水平翻转：右侧不够，放左侧
+      if (left + tipW > rect.width - 4) {
+        left = hover.px - gapX - tipW;
       }
-      if (top + tipH > rect.height) {
-        top = my - offset - tipH;
+      // 垂直翻转：上方不够，放下方
+      if (top < 4) {
+        top = my + gapY;
+        // 下方也不够则兜底贴底
+        if (top + tipH > rect.height - 4) {
+          top = Math.max(4, rect.height - tipH - 4);
+        }
       }
-      tip.style.left = Math.max(0, left) + 'px';
-      tip.style.top = Math.max(0, top) + 'px';
+      left = Math.max(4, Math.min(left, rect.width - tipW - 4));
+      tip.style.left = Math.round(left) + 'px';
+      tip.style.top = Math.round(top) + 'px';
+
+      scheduleRedraw(true);
+    }
+
+    // 按当前显示模式重建 tooltip 内容（模式切换时保持悬停提示同步更新）
+    function renderTooltip() {
+      if (!hover) return;
+      // 信息窗内容：仿示例格式 "1.38 μm，T=0.95401，A=0.04599"
+      // 波长统一显示为 μm（保留 2 位小数，符合 1.38 样式）；T/A 显示 5 位小数
+      var wlUm = hover.wl_nm / 1000;
+      var wlStr;
+      if (wlUm >= 10) {
+        wlStr = Number(wlUm).toFixed(1);
+      } else {
+        wlStr = Number(wlUm).toFixed(2);
+      }
+      var zh = lang !== 'en';
+      var umLabel = ' ' + txt.unit_um;
+      var firstLine = wlStr + umLabel;
+      var tipLines = ['<div class="ctt-line ctt-wl">' + firstLine + '</div>'];
+      var hoverVals = visibleHoverValues();
+      for (var vi = 0; vi < hoverVals.length; vi += 1) {
+        var label = hoverVals[vi].key + ' = ' + Number(hoverVals[vi].value).toFixed(5);
+        tipLines.push(
+          '<div class="ctt-line"><span class="ctt-swatch" style="background:' + hoverVals[vi].color + '"></span>' + label + '</div>'
+        );
+      }
+      tip.innerHTML = tipLines.join('');
     }
 
     function handleLeave() {
+      if (hover !== null) {
+        hover = null;
+        scheduleRedraw(false);
+      }
       tip.style.display = 'none';
     }
 
-    function scheduleDraw() {
-      if (rafPending) {
-        return;
-      }
-      rafPending = true;
+    // 统一的 rAF 调度：移动时只合并不必要的重绘，且在 mouseleave 时单独调用一次清除标记
+    var rafDrawPending = false;
+    function scheduleRedraw(keepTooltip) {
+      if (rafDrawPending) return;
+      rafDrawPending = true;
       window.requestAnimationFrame(function () {
-        rafPending = false;
+        rafDrawPending = false;
+        if (!geom) return;
         draw();
-        tip.style.display = 'none';
+        if (!keepTooltip && !hover) {
+          tip.style.display = 'none';
+        }
       });
+    }
+
+    function scheduleDraw() {
+      scheduleRedraw(false);
     }
 
     canvas.addEventListener('mousemove', handleMove);
@@ -518,6 +715,23 @@ window.App = window.App || {};
     draw();
 
     return {
+      setMode: function (newMode) {
+        // 切换曲线显示模式（'all'/'t'/'a'/'r'/'tr'/'ar'/'full'），非法值忽略；切换后立即重绘
+        if (VALID_MODES.indexOf(newMode) < 0 || newMode === mode) {
+          return;
+        }
+        mode = newMode;
+        if (hover) {
+          renderTooltip(); // 悬停中：同步更新提示窗内容（仅保留可见曲线）
+          scheduleRedraw(true);
+        } else {
+          scheduleRedraw(false);
+        }
+      },
+      getMode: function () {
+        // 返回当前显示模式，供外部判断"再次点击已选中按钮 → 取消回全部显示"
+        return mode;
+      },
       destroy: function () {
         if (resizeObserver) {
           resizeObserver.disconnect();

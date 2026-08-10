@@ -170,7 +170,7 @@ class SpectralSummary(BaseModel):
 class DegradedEvent(BaseModel):
     """单次降级事件：采用算法、原因与波长范围。"""
 
-    algorithm: str  # smatrix / incoherent / extrapolation / missing_band
+    algorithm: str  # tmm / incoherent / extrapolation / missing_band
     reason: str
     wavelength_min_nm: float
     wavelength_max_nm: float

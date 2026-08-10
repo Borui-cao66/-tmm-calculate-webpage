@@ -13,6 +13,16 @@ python_version = "3.11"
 plugins = ["pydantic.mypy"]
 warn_unused_configs = true
 
+[[tool.mypy.overrides]]
+module = "tmm"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# vendored 参考库：无类型标注，豁免严格检查（调用方按 Any 处理）
+module = "app.algorithms.tmm_reference"
+ignore_errors = true
+follow_imports = "skip"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--cov=app --cov-report=term-missing"

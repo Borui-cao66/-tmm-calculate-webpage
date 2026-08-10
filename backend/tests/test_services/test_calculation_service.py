@@ -210,7 +210,7 @@ def test_calculate_log_grid(seeded) -> None:
 
 
 def test_degradation_chain_pathological(seeded) -> None:
-    """病态用例（高 k 厚层）：TMM 溢出 → S-matrix 兜底，结果有限且守恒。"""
+    """病态用例（高 k 厚层）：单程透过率低于阈值 → 按非相干处理，结果有限且守恒。"""
     mat = create_material(
         seeded,
         MaterialCreate(
@@ -236,7 +236,8 @@ def test_degradation_chain_pathological(seeded) -> None:
     result = calculate(seeded, request)
     assert result.degraded.triggered is True
     algorithms = {e.algorithm for e in result.degraded.events}
-    assert "smatrix" in algorithms
+    assert "incoherent" in algorithms
+    assert "smatrix" not in algorithms
     for r, t, a in zip(
         result.optical.reflectance,
         result.optical.transmittance,

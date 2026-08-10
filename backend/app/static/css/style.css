@@ -350,20 +350,118 @@ table.data-table {
   cursor: crosshair;
 }
 
+/* 光谱曲线显示模式切换（分段单选按钮，与 .tab-btn 风格一致） */
+.spectrum-mode-toggle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  margin-bottom: 10px;
+  border: 1px solid var(--color-primary);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--color-card);
+  vertical-align: middle;
+}
+
+.spectrum-mode-toggle .mode-option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  cursor: pointer;
+}
+
+.spectrum-mode-toggle input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.spectrum-mode-toggle .mode-label {
+  padding: 5px 14px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--color-primary-dark);
+  background: var(--color-card);
+  border-right: 1px solid var(--color-border);
+  transition: background 0.15s, color 0.15s;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.spectrum-mode-toggle .mode-option:last-child .mode-label {
+  border-right: none;
+}
+
+.spectrum-mode-toggle .mode-option:hover .mode-label {
+  background: var(--color-primary-light);
+}
+
+/* 当前选中的模式：主色实底 + 白字，提供清晰视觉反馈 */
+.spectrum-mode-toggle input[type="radio"]:checked + .mode-label {
+  background: var(--color-primary);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+/* 键盘可达性：焦点环 */
+.spectrum-mode-toggle input[type="radio"]:focus-visible + .mode-label {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
 .chart-tooltip {
   position: absolute;
   pointer-events: none;
   z-index: 30;
-  padding: 6px 10px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(61, 126, 166, 0.35);
-  box-shadow: 0 2px 8px rgba(31, 41, 55, 0.18);
-  font-size: 12px;
+  padding: 8px 12px 8px 12px;
+  border-radius: 4px;
+  background: #ffffff;
+  /* 仿照示例：白底 + 深红/红棕色粗边框 */
+  border: 2px solid #8c2d1d;
+  box-shadow: 2px 3px 10px rgba(80, 30, 20, 0.18);
+  font-size: 13px;
+  line-height: 1.55;
+  font-family: "Consolas", "Source Code Pro", "Microsoft YaHei", monospace;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.3px;
-  color: #16324a;
+  letter-spacing: 0.2px;
+  color: #1a1a1a;
   white-space: nowrap;
+  /* 防止抖动：过渡只作用于 opacity/transform，不作用于 left/top 避免插值闪烁 */
+  opacity: 1;
+  transition: opacity 120ms ease-out, transform 120ms ease-out;
+  transform: translateZ(0);
+}
+
+.chart-tooltip[style*="display: none"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.chart-tooltip .ctt-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chart-tooltip .ctt-line.ctt-wl {
+  font-weight: 700;
+  font-size: 14px;
+  color: #222222;
+  margin-bottom: 2px;
+  border-bottom: 1px solid rgba(140, 45, 29, 0.25);
+  padding-bottom: 4px;
+}
+
+.chart-tooltip .ctt-swatch {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  flex-shrink: 0;
 }
 
 .chart-box figcaption {

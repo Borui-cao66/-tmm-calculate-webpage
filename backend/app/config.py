@@ -18,6 +18,7 @@ DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "app.db"
 CHARTS_DIR = DATA_DIR / "charts"
 REPORTS_DIR = DATA_DIR / "reports"
+VERIFICATION_REPORTS_DIR = DATA_DIR / "verification_reports"  # 验证系统报告输出目录
 KEY_FILE_PATH = DATA_DIR / ".secret.key"
 LOG_FILE_PATH = DATA_DIR / "app.log"
 

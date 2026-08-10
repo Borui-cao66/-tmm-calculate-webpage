@@ -247,20 +247,41 @@ window.App = window.App || {};
       return;
     }
 
-    // 光谱图：预览改用交互式 Canvas（悬停显示 T/R/A 数值），下载仍用后端 SVG/PNG
+    // 光谱图：预览改用交互式 Canvas（悬停显示 T/A 数值 + 显示模式切换），下载仍用后端 SVG/PNG
     if (type === 'spectrum' && App.state && App.state.currentCalc) {
       var calc = App.state.currentCalc;
       var optical = calc.result.optical;
       if (optical && optical.wavelengths_nm && optical.wavelengths_nm.length >= 2) {
         var spectrumBoxId = 'chart-spectrum-box';
+        var isEn = lang === 'en';
+        var modeLabels = {
+          full: isEn ? 'Show All (T+R+A)' : '全部显示（T+R+A）',
+          all: isEn ? 'Transmittance + Absorptance' : '透射率+吸收率',
+          t: isEn ? 'Transmittance only' : '仅透射率',
+          a: isEn ? 'Absorptance only' : '仅吸收率',
+          r: isEn ? 'Reflectance only' : '仅反射率',
+          tr: isEn ? 'Transmittance + Reflectance' : '透射率+反射率',
+          ar: isEn ? 'Absorptance + Reflectance' : '吸收率+反射率',
+        };
         box.innerHTML =
           '<div class="chart-box"><figure>' +
+          '<div class="spectrum-mode-toggle" id="chart-spectrum-mode" role="radiogroup" aria-label="' +
+          (isEn ? 'Curve display mode' : '曲线显示模式') + '">' +
+          // 顺序：单选在前 → 双选居中 → 三选（全部显示）最后
+          '  <label class="mode-option"><input type="radio" name="chart-spectrum-mode" value="t"><span class="mode-label">' + modeLabels.t + '</span></label>' +
+          '  <label class="mode-option"><input type="radio" name="chart-spectrum-mode" value="a"><span class="mode-label">' + modeLabels.a + '</span></label>' +
+          '  <label class="mode-option"><input type="radio" name="chart-spectrum-mode" value="r"><span class="mode-label">' + modeLabels.r + '</span></label>' +
+          '  <label class="mode-option"><input type="radio" name="chart-spectrum-mode" value="all"><span class="mode-label">' + modeLabels.all + '</span></label>' +
+          '  <label class="mode-option"><input type="radio" name="chart-spectrum-mode" value="tr"><span class="mode-label">' + modeLabels.tr + '</span></label>' +
+          '  <label class="mode-option"><input type="radio" name="chart-spectrum-mode" value="ar"><span class="mode-label">' + modeLabels.ar + '</span></label>' +
+          '  <label class="mode-option"><input type="radio" name="chart-spectrum-mode" value="full" checked><span class="mode-label">' + modeLabels.full + '</span></label>' +
+          '</div>' +
           '<div id="' + spectrumBoxId + '"></div>' +
-          '<figcaption>' + titleMap[type] + ' · 悬停图表区域查看数值' +
+          '<figcaption>' + titleMap[type] + ' · ' + (isEn ? 'Hover for values' : '悬停图表区域查看数值') +
           '　<a class="btn small secondary" href="' + App.ui.cacheBust(svg.url) + '" download>下载 SVG</a>' +
           (png ? '　<a class="btn small secondary" href="' + App.ui.cacheBust(png.url) + '" download>下载 PNG</a>' : '') +
           '</figcaption></figure></div>';
-        App.spectrum.create(document.getElementById(spectrumBoxId), {
+        var spectrumChart = App.spectrum.create(document.getElementById(spectrumBoxId), {
           wavelengths_nm: optical.wavelengths_nm,
           transmittance: optical.transmittance,
           reflectance: optical.reflectance,
@@ -272,6 +293,27 @@ window.App = window.App || {};
           par_mean_t: calc.result.par ? calc.result.par.t_par : null,
           emissivity: calc.result.longwave ? calc.result.longwave.emissivity : null,
         });
+        // 曲线显示模式切换：单选按钮 → chart.setMode，实时重绘（与 Tab2 行为一致）
+        var modeToggle = document.getElementById('chart-spectrum-mode');
+        if (modeToggle && spectrumChart && spectrumChart.setMode) {
+          // 切换新模式
+          modeToggle.addEventListener('change', function (evt) {
+            if (evt.target && evt.target.name === 'chart-spectrum-mode') {
+              spectrumChart.setMode(evt.target.value);
+            }
+          });
+          // 再次点击当前已选中的模式按钮 → 取消该模式，回到全部显示
+          modeToggle.addEventListener('click', function (evt) {
+            if (evt.target && evt.target.name === 'chart-spectrum-mode' && spectrumChart.getMode &&
+                evt.target.value === spectrumChart.getMode()) {
+              var fullRadio = modeToggle.querySelector('input[name="chart-spectrum-mode"][value="full"]');
+              if (fullRadio) {
+                fullRadio.checked = true;
+              }
+              spectrumChart.setMode('full');
+            }
+          });
+        }
         return;
       }
     }

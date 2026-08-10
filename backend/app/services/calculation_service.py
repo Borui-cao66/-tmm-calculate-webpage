@@ -1,11 +1,11 @@
 """性能计算编排服务（M2）。
 
 流程：解析配置 → 校验层结构（T2.11）→ 读材料并插值 → 热性能混合 →
-光学降级链（TMM→S-matrix→无干涉近似，逐波长稳定性自检）→ 长波发射率
-（基尔霍夫）→ PAR 指标 → 光谱分段汇总 → 组装 CalculationResult。
+光学计算（单程透过率阈值策略，内嵌 TMM 参考库 inc_tmm，逐波长稳定性自检）
+→ 长波发射率（基尔霍夫）→ PAR 指标 → 光谱分段汇总 → 组装 CalculationResult。
 
-降级记录：对每个使用非 TMM 算法或发生外推的波长记录触发原因，并按
-连续区间合并为 DegradedEvent（详细设计 §5 M2）。
+降级记录：对每个存在非相干层或发生外推的波长记录触发原因，并按连续
+区间合并为 DegradedEvent（详细设计 §5 M2）。
 """
 
 from __future__ import annotations
@@ -14,13 +14,12 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from app.algorithms.incoherent import incoherent_rt
 from app.algorithms.interpolation import interpolate_nk, make_wavelength_grid
 from app.algorithms.kirchhoff import emissivity
 from app.algorithms.mccree import PAR_MAX_NM, PAR_MIN_NM, par_weighted_transmittance
 from app.algorithms.mixing import ThermalInput, compute_thermal, thickness_to_um
-from app.algorithms.smatrix import smatrix_rt
-from app.algorithms.tmm import stability_check, tmm_rt
+from app.algorithms.optical_pipeline import COHERENCY_THRESHOLD
+from app.algorithms.optical_pipeline import compute as optical_compute
 from app.config import (
     CFG_KEY_ANGLE_INCIDENCE,
     CFG_KEY_BLACKBODY_TEMP,
@@ -73,9 +72,8 @@ _UV_BAND = (300.0, 400.0)
 _VISIBLE_BAND = (400.0, 700.0)
 _NIR_BAND = (700.0, 2500.0)
 
-# 光学算法降级链顺序
+# 光学算法名（与前端展示/验证报告降级判定兼容）
 _ALGO_TMM = "tmm"
-_ALGO_SMATRIX = "smatrix"
 _ALGO_INCOHERENT = "incoherent"
 
 
@@ -172,46 +170,36 @@ def _load_layer_nk(
     return interpolate_nk(grid, wl_data, n_data, k_data)
 
 
-def _run_single_algorithm(
-    algo: str,
-    n_list: list[complex],
-    thickness_nm: list[float],
-    wavelength_nm: float,
-    cfg: dict[str, Any],
-) -> tuple[float, float, float]:
-    """按算法名执行一次 R/T/A 计算。"""
-    kwargs = {
-        "n_out": cfg["n_out"],
-        "angle_deg": cfg["angle_incidence_deg"],
-        "polarization": cfg["polarization"],
-    }
-    if algo == _ALGO_TMM:
-        return tmm_rt(n_list, thickness_nm, wavelength_nm, **kwargs)
-    if algo == _ALGO_SMATRIX:
-        return smatrix_rt(n_list, thickness_nm, wavelength_nm, **kwargs)
-    return incoherent_rt(n_list, thickness_nm, wavelength_nm, **kwargs)
-
-
 def _compute_wavelength(
     n_list: list[complex],
     thickness_nm: list[float],
     wavelength_nm: float,
     cfg: dict[str, Any],
-) -> tuple[float, float, float, str]:
-    """单波长降级链：TMM → S-matrix → 无干涉近似，返回 (R, T, A, 算法)。"""
-    reasons: list[str] = []
-    for algo in (_ALGO_TMM, _ALGO_SMATRIX, _ALGO_INCOHERENT):
-        with np.errstate(over="ignore", invalid="ignore"):
-            r, t, a = _run_single_algorithm(algo, n_list, thickness_nm, wavelength_nm, cfg)
-        ok, reason = stability_check(r, t, a, tol=cfg["energy_tol"])
-        if ok:
-            return r, t, a, algo
-        reasons.append(f"{algo}: {reason}")
-    raise AppError(
-        CALCULATION_FAILED,
-        f"波长 {wavelength_nm:.0f} nm 计算失败：TMM/S-matrix/无干涉近似均不稳定",
-        {"reasons": reasons, "wavelength_nm": wavelength_nm},
-    )
+) -> tuple[float, float, float, str, tuple[int, ...]]:
+    """单波长光学计算：单程透过率阈值策略（内嵌 TMM 参考库 inc_tmm）。
+
+    返回 (R, T, A, 算法名, 非相干层索引)：
+    - 算法名 "tmm"（全相干）或 "incoherent"（存在非相干层）；
+    - 计算不稳定（自检失败重算后仍不达标）时抛出业务错误。
+    """
+    try:
+        return optical_compute(
+            n_list,
+            thickness_nm,
+            wavelength_nm,
+            n_out=cfg["n_out"],
+            angle_deg=cfg["angle_incidence_deg"],
+            polarization=cfg["polarization"],
+            energy_tol=cfg["energy_tol"],
+        )
+    except AppError:
+        raise
+    except Exception as exc:
+        raise AppError(
+            CALCULATION_FAILED,
+            f"波长 {wavelength_nm:.0f} nm 光学计算失败：{exc}",
+            {"wavelength_nm": wavelength_nm},
+        ) from exc
 
 
 def _merge_events(
@@ -346,12 +334,18 @@ def calculate(db: Session, request: CalculationRequest) -> CalculationResult:
     degrade_events: list[tuple[int, str, str]] = []
     for i, wavelength in enumerate(grid):
         n_list = [complex(n[i], k[i]) for (n, k) in layer_nk]
-        r, t, a, algo = _compute_wavelength(n_list, thickness_nm, float(wavelength), cfg)
+        r, t, a, algo, inc_indices = _compute_wavelength(
+            n_list, thickness_nm, float(wavelength), cfg
+        )
         r_vals.append(r)
         t_vals.append(t)
         a_vals.append(a)
         if algo != _ALGO_TMM:
-            degrade_events.append((i, algo, f"{algo} 稳定性自检通过"))
+            reason = (
+                f"层 {inc_indices} 单程透过率低于阈值 {COHERENCY_THRESHOLD}，"
+                "按非相干处理"
+            )
+            degrade_events.append((i, algo, reason))
 
     wl_array = np.asarray(grid, dtype=np.float64)
     t_array = np.asarray(t_vals, dtype=np.float64)

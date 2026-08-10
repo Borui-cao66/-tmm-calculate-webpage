@@ -5,6 +5,7 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+*.coverage
 *.egg-info/
 
 # 运行时生成数据（数据库、图表、报告、密钥）
