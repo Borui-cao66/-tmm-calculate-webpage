@@ -21,3 +21,6 @@ data/app.log
 # IDE
 .idea/
 .vscode/
+
+# Playwright 浏览器二进制（体积巨大，不入库）
+.playwright-browsers/
