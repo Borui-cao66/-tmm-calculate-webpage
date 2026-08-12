@@ -13,11 +13,13 @@ window.App = window.App || {};
   var container = null;
   var keyMask = '';
 
-  /* 默认计算参数字段定义：字段名（CalcDefaultsOut）/ 标签 / 单位 / 步长 */
+  /* 默认计算参数字段定义：字段名（CalcDefaultsOut）/ 标签 / 单位 / 步长；
+     type='select' 时渲染下拉框（options=[值,文案]） */
   var DEFAULTS_FIELDS = [
     { key: 'wavelength_min_nm', label: '波长下限', unit: 'nm', step: '1' },
     { key: 'wavelength_max_nm', label: '波长上限', unit: 'nm', step: '1' },
     { key: 'sample_points', label: '采样点数', unit: '', step: '1' },
+    { key: 'grid_type', label: '网格类型', type: 'select', options: [['linear', '线性'], ['log', '对数']] },
     { key: 'angle_incidence_deg', label: '入射角', unit: '°', step: '0.1' },
     { key: 'lw_band_min_nm', label: '长波波段下限', unit: 'nm', step: '1' },
     { key: 'lw_band_max_nm', label: '长波波段上限', unit: 'nm', step: '1' },
@@ -100,13 +102,20 @@ window.App = window.App || {};
     }
   }
 
-  /* ---- 默认计算参数 ---- */
+  /* 默认计算参数 */
   function defaultsHtml() {
     var rows = [];
     for (var i = 0; i < DEFAULTS_FIELDS.length; i += 3) {
       var group = DEFAULTS_FIELDS.slice(i, i + 3);
       var cells = group.map(function (f) {
-        return '<div class="form-group"><label>' + f.label + (f.unit ? '（' + f.unit + '）' : '') + '</label>' +
+        var label = '<label>' + f.label + (f.unit ? '（' + f.unit + '）' : '') + '</label>';
+        if (f.type === 'select') {
+          var opts = f.options.map(function (o) {
+            return '<option value="' + o[0] + '">' + o[1] + '</option>';
+          }).join('');
+          return '<div class="form-group">' + label + '<select id="def-' + f.key + '">' + opts + '</select></div>';
+        }
+        return '<div class="form-group">' + label +
           '<input type="number" id="def-' + f.key + '" step="' + f.step + '"></div>';
       });
       rows.push('<div class="form-row">' + cells.join('') + '</div>');
@@ -143,6 +152,10 @@ window.App = window.App || {};
       }
       if (input.value === '') {
         return; /* 留空字段不覆盖，保留原值 */
+      }
+      if (f.type === 'select') {
+        payload[f.key] = input.value;
+        return;
       }
       var raw = input.value.trim();
       var num = Number(raw);

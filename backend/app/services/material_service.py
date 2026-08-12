@@ -193,10 +193,22 @@ def _resolve_columns(
 def parse_csv_points(
     csv_text: str,
 ) -> tuple[list[OpticalPointIn], list[ImportFailure]]:
-    """解析 CSV 光学数据；返回（有效点，失败记录[行号+原因]）。"""
-    rows = list(csv.reader(io.StringIO(csv_text)))
-    if not rows:
+    """解析 CSV 光学数据；返回（有效点，失败记录[行号+原因]）。
+
+    支持以 '#' 开头的注释行（本项目 rii_export.py 导出的 CSV 带注释头），
+    注释行在表头识别前剔除，不影响数据行校验。
+    """
+    raw_rows = list(csv.reader(io.StringIO(csv_text)))
+    if not raw_rows:
         return [], [ImportFailure(line=1, reason="文件为空")]
+
+    # 剔除注释行（'#' 开头），剩余行首行为表头
+    rows = [
+        row for row in raw_rows
+        if not (row and row[0].strip().startswith("#"))
+    ]
+    if not rows:
+        return [], [ImportFailure(line=1, reason="文件为空或仅包含注释行")]
 
     header = [cell.strip().lower().replace(" ", "") for cell in rows[0]]
     wl_idx, n_idx, k_idx = _resolve_columns(header)
@@ -209,6 +221,7 @@ def parse_csv_points(
 
     points: list[OpticalPointIn] = []
     failures: list[ImportFailure] = []
+    # 记录原始行号（含注释行），便于用户定位粘贴内容中的错误行
     for lineno, row in enumerate(rows[1:], start=2):
         try:
             if len(row) < 3:

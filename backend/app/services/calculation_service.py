@@ -35,6 +35,7 @@ from app.config import (
     DEFAULT_BLACKBODY_TEMP_K,
     DEFAULT_ENERGY_TOL,
     DEFAULT_EXIT_MEDIUM_INDEX,
+    DEFAULT_GRID_TYPE,
     DEFAULT_LW_BAND_MAX_NM,
     DEFAULT_LW_BAND_MIN_NM,
     DEFAULT_SAMPLE_POINTS,
@@ -109,7 +110,7 @@ def resolve_calculation_config(
         "sample_points": int(
             _pick(db, CFG_KEY_SAMPLE_POINTS, config_in.sample_points, DEFAULT_SAMPLE_POINTS)
         ),
-        "grid_type": str(_pick(db, CFG_KEY_GRID_TYPE, config_in.grid_type, "linear")),
+        "grid_type": str(_pick(db, CFG_KEY_GRID_TYPE, config_in.grid_type, DEFAULT_GRID_TYPE)),
         "angle_incidence_deg": float(
             _pick(
                 db, CFG_KEY_ANGLE_INCIDENCE,

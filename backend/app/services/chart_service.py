@@ -71,7 +71,12 @@ def render_spectrum_chart(
     if span <= 0:
         span = max(abs(wl_max), 1.0)
     margin = 0.05 * span
-    ax.set_xlim(wl_min - margin, wl_max + margin)
+    if log_x:
+        # 对数轴：乘性边距（wl/1.05 ~ wl*1.05），避免非正下界被 matplotlib 忽略
+        # （300~25000nm 线性边距会得 -935，log 轴上被忽略导致左边界紧贴数据）
+        ax.set_xlim(wl_min / 1.05, wl_max * 1.05)
+    else:
+        ax.set_xlim(wl_min - margin, wl_max + margin)
     # 线性 x 轴使用 MaxNLocator 控制主刻度 6~8 个
     if not log_x:
         ax.xaxis.set_major_locator(MaxNLocator(nbins=7, steps=[1, 2, 2.5, 5, 10]))

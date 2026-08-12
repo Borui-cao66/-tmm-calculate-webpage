@@ -156,7 +156,9 @@ window.App = window.App || {};
     // 当前曲线显示模式（'all'/'t'/'a'/'r'/'tr'/'ar'/'full'），非法值回退到 'full'
     var mode = VALID_MODES.indexOf(data.mode) >= 0 ? data.mode : MODE_FULL;
 
-    // 横轴范围：数据最小/最大值 ±5% 边距（与后端 chart_service 一致）
+    // 横轴范围：±5% 边距（与后端 chart_service 一致）。
+    // 对数轴用乘性边距（wl/1.05 ~ wl*1.05），避免线性边距产生非正下界
+    // （如 300~25000nm 得 xmin=-935）导致 Math.log(NaN) 而画布空白。
     var xs = data.wavelengths_nm;
     var wlMin = Infinity;
     var wlMax = -Infinity;
@@ -173,10 +175,15 @@ window.App = window.App || {};
       wlMin = 300;
       wlMax = 800;
     }
-    var spanWl = wlMax - wlMin || Math.max(Math.abs(wlMax), 1);
-    var marginWl = 0.05 * spanWl;
-    data.xmin = wlMin - marginWl;
-    data.xmax = wlMax + marginWl;
+    if (logX) {
+      data.xmin = wlMin / 1.05;
+      data.xmax = wlMax * 1.05;
+    } else {
+      var spanWl = wlMax - wlMin || Math.max(Math.abs(wlMax), 1);
+      var marginWl = 0.05 * spanWl;
+      data.xmin = wlMin - marginWl;
+      data.xmax = wlMax + marginWl;
+    }
 
     // ---- 构建 DOM：画布 + 提示浮层 ----
     var wrapper = document.createElement('div');

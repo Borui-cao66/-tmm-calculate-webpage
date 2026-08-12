@@ -25,7 +25,8 @@ LOG_FILE_PATH = DATA_DIR / "app.log"
 # ---- 默认计算参数（可被 app_config 表覆盖）------------------------------------
 DEFAULT_WAVELENGTH_MIN_NM = 300.0  # 波长范围下限（nm）
 DEFAULT_WAVELENGTH_MAX_NM = 25000.0  # 波长范围上限（nm）
-DEFAULT_SAMPLE_POINTS = 300  # 采样点数
+DEFAULT_SAMPLE_POINTS = 1000  # 采样点数（对宽波段 300~25000nm，log 网格可更好分辨 UV 吸收边）
+DEFAULT_GRID_TYPE = "log"  # 默认对数网格（线性网格在 UV 区采样不足会导致 EVA 等陡吸收边显示异常）
 DEFAULT_ANGLE_INCIDENCE_DEG = 0.0  # 入射角（°）
 DEFAULT_LW_BAND_MIN_NM = 8000.0  # 长波波段下限（nm）
 DEFAULT_LW_BAND_MAX_NM = 14000.0  # 长波波段上限（nm）

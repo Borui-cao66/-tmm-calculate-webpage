@@ -33,10 +33,10 @@ window.App = window.App || {};
       '    <div class="form-row">' +
       '      <div class="form-group"><label>波长下限 nm</label><input type="number" step="any" id="cfg-wl-min" value="300"></div>' +
       '      <div class="form-group"><label>波长上限 nm</label><input type="number" step="any" id="cfg-wl-max" value="25000"></div>' +
-      '      <div class="form-group"><label>采样点数</label><input type="number" id="cfg-samples" value="300"></div>' +
+      '      <div class="form-group"><label>采样点数</label><input type="number" id="cfg-samples" value="1000"></div>' +
       '    </div>' +
       '    <div class="form-row">' +
-      '      <div class="form-group"><label>网格类型</label><select id="cfg-grid"><option value="linear">线性</option><option value="log">对数</option></select></div>' +
+      '      <div class="form-group"><label>网格类型</label><select id="cfg-grid"><option value="log">对数</option><option value="linear">线性</option></select></div>' +
       '      <div class="form-group"><label>入射角 °</label><input type="number" step="any" id="cfg-angle" value="0"></div>' +
       '      <div class="form-group"><label>偏振（斜入射）</label><select id="cfg-pol"><option value="s">s</option><option value="p">p</option></select></div>' +
       '    </div>' +
@@ -67,6 +67,8 @@ window.App = window.App || {};
     });
     document.getElementById('calc-run').addEventListener('click', runCalculation);
 
+    // 用设置页保存的默认参数预填充高级参数表单（原硬编码默认值导致设置不生效）
+    loadDefaults();
     loadMaterials().then(function () {
       // 恢复上次会话的层结构
       if (App.state.calcLayers && App.state.calcLayers.length) {
@@ -88,6 +90,32 @@ window.App = window.App || {};
       }, { toast: false });
     } catch (err) {
       materialsCache = [];
+    }
+  }
+
+  // 读取设置页保存的默认计算参数并填充高级参数表单；读取失败保持现有值
+  async function loadDefaults() {
+    try {
+      var d = await ui.run(function () { return api.get('/api/config/defaults'); }, { toast: false });
+      var map = {
+        'cfg-wl-min': d.wavelength_min_nm,
+        'cfg-wl-max': d.wavelength_max_nm,
+        'cfg-samples': d.sample_points,
+        'cfg-grid': d.grid_type,
+        'cfg-angle': d.angle_incidence_deg,
+        'cfg-pol': d.polarization,
+        'cfg-lw-min': d.lw_band_min_nm,
+        'cfg-lw-max': d.lw_band_max_nm,
+        'cfg-bb-temp': d.blackbody_temp_k,
+      };
+      Object.keys(map).forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el && map[id] !== null && map[id] !== undefined) {
+          el.value = map[id];
+        }
+      });
+    } catch (err) {
+      /* 读取失败则沿用表单当前值 */
     }
   }
 
@@ -255,6 +283,10 @@ window.App = window.App || {};
 
   function renderResult(validLayers, config, result) {
     var wrap = document.getElementById('calc-result');
+    // 长波分段表头跟随实际计算波段（result.longwave 为空时回退前端配置值）
+    var lwLabelMin = result.longwave ? result.longwave.band_min_nm : config.lw_band_min_nm;
+    var lwLabelMax = result.longwave ? result.longwave.band_max_nm : config.lw_band_max_nm;
+    var lwBandLabel = num(lwLabelMin, 0) + '–' + num(lwLabelMax, 0) + 'nm';
     var degradedHtml = '';
     if (result.degraded && result.degraded.triggered) {
       var events = (result.degraded.events || []).map(function (ev) {
@@ -295,7 +327,7 @@ window.App = window.App || {};
         '  </div></div>' : '') +
       '<div class="card"><h3>光谱分段汇总（平均透过率）</h3>' +
       '  <div class="table-wrap"><table class="data-table">' +
-      '    <thead><tr><th>波段</th><th>紫外 300–400nm</th><th>可见 400–700nm</th><th>近红外 700–2500nm</th><th>长波 8–14μm</th></tr></thead>' +
+      '    <thead><tr><th>波段</th><th>紫外 300–400nm</th><th>可见 400–700nm</th><th>近红外 700–2500nm</th><th>长波 ' + lwBandLabel + '</th></tr></thead>' +
       '    <tbody><tr><td>平均透过率</td>' +
       '    <td>' + num(spec.uv_mean_t, 3) + '</td><td>' + num(spec.visible_mean_t, 3) + '</td>' +
       '    <td>' + num(spec.nir_mean_t, 3) + '</td><td>' + num(spec.longwave_mean_t, 3) + '</td>' +
@@ -312,6 +344,11 @@ window.App = window.App || {};
     }
     var optical = result.optical;
     var lang = App.state.language || 'zh';
+    // 长波高亮区段跟随实际计算波段（result.longwave 为后端解析后的配置值），
+    // 避免用户修改长波波段后图表高亮仍显示 8~14μm（原硬编码缺陷）
+    var lwBand = result.longwave
+      ? [result.longwave.band_min_nm, result.longwave.band_max_nm]
+      : [8000, 14000];
 
     // 1) 光谱图：立即渲染交互式 Canvas（悬停显示 T/R/A 数值），下载图仍由后端生成
     var spectrumReady = !!(optical && optical.wavelengths_nm && optical.wavelengths_nm.length >= 2);
@@ -367,7 +404,7 @@ window.App = window.App || {};
         lang: lang,
         log_x: config.grid_type === 'log',
         par_band: [400, 700],
-        lw_band: [8000, 14000],
+        lw_band: lwBand,
         par_mean_t: result.par ? result.par.t_par : null,
         emissivity: result.longwave ? result.longwave.emissivity : null,
       });
@@ -401,7 +438,7 @@ window.App = window.App || {};
           language: lang,
           log_x: config.grid_type === 'log',
           par_band: [400, 700],
-          lw_band: [8000, 14000],
+          lw_band: lwBand,
           par_mean_t: result.par ? result.par.t_par : null,
           emissivity: result.longwave ? result.longwave.emissivity : null,
         });

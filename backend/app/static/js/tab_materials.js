@@ -293,7 +293,7 @@ window.App = window.App || {};
       '<div class="form-group" style="margin-bottom:10px"><label>材料名称 *</label><input type="text" id="imp-name"></div>' +
       '<div class="form-group" style="margin-bottom:10px"><label>类别</label><input type="text" id="imp-category" value="膜材"></div>' +
       '<div class="form-group" style="margin-bottom:10px">' +
-      '  <label>CSV 内容（表头 wavelength_nm,n,k，每行一个点）</label>' +
+      '  <label>CSV 内容（表头 wavelength_nm,n,k，每行一个点；支持 # 注释行）</label>' +
       '  <textarea id="imp-csv" rows="8" style="width:100%" placeholder="wavelength_nm,n,k&#10;400,1.5,0.001&#10;550,1.49,0.001"></textarea>' +
       '</div>' +
       '<div id="imp-report"></div>' +

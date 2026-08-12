@@ -10,6 +10,7 @@ window.App = window.App || {};
 
   var container = null;
   var recordsCache = [];
+  var materialsCache = [];
 
   // 与后端 record_service.METRIC_KEYS 一致（同时是图表 i18n 键）
   var METRIC_KEYS = [
@@ -143,6 +144,10 @@ window.App = window.App || {};
     requireState('currentCalc');
     var calc = App.state.currentCalc;
     var optical = calc.result.optical;
+    // 长波高亮区段跟随实际计算波段（避免用户改波段后图仍显示 8~14μm）
+    var lwBand = calc.result.longwave
+      ? [calc.result.longwave.band_min_nm, calc.result.longwave.band_max_nm]
+      : [8000, 14000];
     return api.post('/api/charts/spectrum', {
       wavelengths_nm: optical.wavelengths_nm,
       transmittance: optical.transmittance,
@@ -151,7 +156,7 @@ window.App = window.App || {};
       language: lang,
       log_x: calc.config.grid_type === 'log',
       par_band: [400, 700],
-      lw_band: [8000, 14000],
+      lw_band: lwBand,
       par_mean_t: calc.result.par ? calc.result.par.t_par : null,
       emissivity: calc.result.longwave ? calc.result.longwave.emissivity : null,
     });
@@ -221,8 +226,17 @@ window.App = window.App || {};
   async function generateStructure(lang) {
     requireState('currentCalc');
     var calc = App.state.currentCalc;
+    // 材料名解析：与 Tab2 结构图一致，显示真实材料名而非占位「层」
+    if (!materialsCache.length) {
+      try {
+        materialsCache = await ui.run(function () { return api.get('/api/materials'); }, { toast: false });
+      } catch (err) {
+        materialsCache = [];
+      }
+    }
     var layers = calc.layers.map(function (l) {
-      return { name: '层', thickness_um: toUm(l.thickness, l.unit) };
+      var mat = materialsCache.find(function (m) { return m.id === l.material_id; });
+      return { name: mat ? mat.name : l.material_id, thickness_um: toUm(l.thickness, l.unit) };
     });
     return api.post('/api/charts/structure', { layers: layers, language: lang });
   }
@@ -289,7 +303,9 @@ window.App = window.App || {};
           lang: lang,
           log_x: calc.config.grid_type === 'log',
           par_band: [400, 700],
-          lw_band: [8000, 14000],
+          lw_band: calc.result.longwave
+            ? [calc.result.longwave.band_min_nm, calc.result.longwave.band_max_nm]
+            : [8000, 14000],
           par_mean_t: calc.result.par ? calc.result.par.t_par : null,
           emissivity: calc.result.longwave ? calc.result.longwave.emissivity : null,
         });

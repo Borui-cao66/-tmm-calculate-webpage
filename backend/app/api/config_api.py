@@ -67,7 +67,7 @@ def _calc_defaults(db: Session) -> dict[str, Any]:
         "sample_points": int(
             _pick(db, app_config.CFG_KEY_SAMPLE_POINTS, app_config.DEFAULT_SAMPLE_POINTS)
         ),
-        "grid_type": str(_pick(db, app_config.CFG_KEY_GRID_TYPE, "linear")),
+        "grid_type": str(_pick(db, app_config.CFG_KEY_GRID_TYPE, app_config.DEFAULT_GRID_TYPE)),
         "angle_incidence_deg": float(
             _pick(db, app_config.CFG_KEY_ANGLE_INCIDENCE, app_config.DEFAULT_ANGLE_INCIDENCE_DEG)
         ),
