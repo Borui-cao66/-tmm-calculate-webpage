@@ -1,4 +1,4 @@
-"""光谱插值工具：波长网格生成、n/k 插值、Kramers-Kronig 估算。
+"""光谱插值工具：波长网格生成、n/k 插值。
 
 约定：所有波长单位均为 nm。
 """
@@ -11,11 +11,6 @@ import numpy as np
 
 if TYPE_CHECKING:
     from numpy.typing import NDArray
-
-# numpy 2.0 将 trapz 更名为 trapezoid
-_trapz = getattr(np, "trapezoid", None) or np.trapz  # type: ignore[attr-defined]
-
-_SPEED_OF_LIGHT_MS = 299792458.0  # m/s
 
 
 def make_wavelength_grid(
@@ -74,36 +69,3 @@ def interpolate_nk(
     )
     k_interp = np.interp(wl_grid, wl_sorted, k_sorted)
     return n_interp, k_interp
-
-
-def estimate_n_from_k(
-    wl_nm: NDArray[np.float64], k: NDArray[np.float64]
-) -> NDArray[np.float64]:
-    """由消光系数 k 经 Kramers-Kronig 变换估算折射率 n。
-
-    实现：n(ω) = 1 + (2/π) · P ∫₀^∞ ω' k(ω') / (ω'² − ω²) dω'，
-    对离散频率网格用梯形积分逼近主值积分（剔除奇点）。
-
-    该估算仅用于缺少 n 数据时的工程近似。
-    """
-    if wl_nm.shape != k.shape:
-        raise ValueError("波长与消光系数数组长度必须一致")
-    if wl_nm.shape[0] < 3:
-        raise ValueError("KK 变换至少需要 3 个波长点")
-    if np.any(wl_nm <= 0):
-        raise ValueError("波长必须为正")
-
-    omega = 2.0 * np.pi * _SPEED_OF_LIGHT_MS / (wl_nm * 1e-9)
-    # 角频率升序排序后积分，避免梯形积分方向带来的符号错误
-    order = np.argsort(omega)
-    omega_sorted = omega[order]
-    k_sorted = k[order]
-    n_sorted = np.ones_like(omega_sorted)
-    for i, w in enumerate(omega_sorted):
-        mask = np.ones(omega_sorted.shape[0], dtype=bool)
-        mask[i] = False
-        integrand = omega_sorted[mask] * k_sorted[mask] / (omega_sorted[mask] ** 2 - w**2)
-        n_sorted[i] = 1.0 + (2.0 / np.pi) * float(_trapz(integrand, omega_sorted[mask]))
-    n = np.empty_like(n_sorted)
-    n[order] = n_sorted
-    return n

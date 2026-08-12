@@ -20,7 +20,6 @@ STRINGS: dict[str, dict[str, str]] = {
         "report_title": "复合薄膜性能计算报告",
         "report_subtitle": "农业温室覆盖膜光学与热性能分析",
         "scheme": "方案名称",
-        "generated_at": "生成时间",
         "cover_generated_at": "生成日期",
         # ---- 章节标题 ----
         "section_scheme": "一、方案信息",
@@ -44,13 +43,11 @@ STRINGS: dict[str, dict[str, str]] = {
         "grid_type": "波长网格",
         "grid_linear": "线性",
         "grid_log": "对数",
-        "config_default": "默认",
         # ---- 计算结果 ----
         "thermal": "热性能",
         "density": "密度",
         "specific_heat": "比热容",
         "thermal_conductivity": "导热系数",
-        "layer_details": "各层明细",
         "longwave": "长波光学（基尔霍夫）",
         "emissivity": "发射率",
         "absorptivity": "吸收率",
@@ -87,37 +84,28 @@ STRINGS: dict[str, dict[str, str]] = {
         "match_no_data": "数据不足",
         "match_none": "未进行作物匹配",
         # ---- AI 分析 ----
-        "ai_analyze": "一键分析",
-        "ai_chat": "追问对话",
         "ai_question": "问题",
-        "ai_answer": "回答",
         "ai_none": "未进行 AI 分析",
-        "ai_no_key": "（未配置 AI 密钥，跳过分析）",
         # ---- 数据来源与参考文献 ----
         "material_sources": "材料数据来源",
         "crop_sources": "作物数据来源",
         "item_name": "条目",
         "references": "参考文献",
         "disclaimers": "免责声明",
-        "algorithm_note": "算法说明",
         # ---- 占位 ----
         "placeholder_missing": "（暂无数据）",
         "placeholder_chart": "（图表生成失败）",
         # ---- 单位 ----
         "unit_um": "μm",
-        "unit_c": "℃",
-        "unit_pct": "%",
         "unit_w_mk": "W/(m·K)",
         "unit_kg_m3": "kg/m³",
         "unit_j_kgk": "J/(kg·K)",
-        "unit_k": "K",
     },
     LANG_EN: {
         # ---- Cover ----
         "report_title": "Multilayer Film Performance Report",
         "report_subtitle": "Optical and Thermal Analysis for Greenhouse Cover Films",
         "scheme": "Scheme",
-        "generated_at": "Generated",
         "cover_generated_at": "Date",
         # ---- Sections ----
         "section_scheme": "1. Scheme Information",
@@ -141,13 +129,11 @@ STRINGS: dict[str, dict[str, str]] = {
         "grid_type": "Wavelength grid",
         "grid_linear": "Linear",
         "grid_log": "Logarithmic",
-        "config_default": "Default",
         # ---- Results ----
         "thermal": "Thermal properties",
         "density": "Density",
         "specific_heat": "Specific heat",
         "thermal_conductivity": "Thermal conductivity",
-        "layer_details": "Layer details",
         "longwave": "Long-wave optics (Kirchhoff)",
         "emissivity": "Emissivity",
         "absorptivity": "Absorptivity",
@@ -184,30 +170,22 @@ STRINGS: dict[str, dict[str, str]] = {
         "match_no_data": "Insufficient data",
         "match_none": "No crop matching performed",
         # ---- AI ----
-        "ai_analyze": "One-click analysis",
-        "ai_chat": "Follow-up question",
         "ai_question": "Question",
-        "ai_answer": "Answer",
         "ai_none": "No AI analysis performed",
-        "ai_no_key": "(AI key not configured, analysis skipped)",
         # ---- Sources ----
         "material_sources": "Material data sources",
         "crop_sources": "Crop data sources",
         "item_name": "Item",
         "references": "References",
         "disclaimers": "Disclaimers",
-        "algorithm_note": "Algorithm notes",
         # ---- Placeholders ----
         "placeholder_missing": "(Not available)",
         "placeholder_chart": "(Chart generation failed)",
         # ---- Units ----
         "unit_um": "μm",
-        "unit_c": "°C",
-        "unit_pct": "%",
         "unit_w_mk": "W/(m·K)",
         "unit_kg_m3": "kg/m³",
         "unit_j_kgk": "J/(kg·K)",
-        "unit_k": "K",
     },
 }
 

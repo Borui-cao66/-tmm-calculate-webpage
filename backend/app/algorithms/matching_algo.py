@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from app.algorithms.mccree import mccree_rqe, par_weighted_transmittance
+from app.algorithms.mccree import mccree_rqe
 
 if TYPE_CHECKING:
     from numpy.typing import NDArray
@@ -93,15 +93,6 @@ def default_demand_curve(
     """McCree RQE 默认需求谱（插值到给定波长网格），作为无自定义谱时的兜底。"""
     wl = np.asarray(wavelengths_nm, dtype=np.float64)
     return np.array([mccree_rqe(float(x)) for x in wl], dtype=np.float64)
-
-
-def par_effective_transmittance(
-    wavelengths_nm: NDArray[np.float64],
-    transmittance: NDArray[np.float64],
-) -> float:
-    """加权 PAR 有效透过率 T_PAR_w（0~1），供光偏好阈值评分使用。"""
-    _, t_par_w = par_weighted_transmittance(wavelengths_nm, transmittance)
-    return float(np.clip(t_par_w, 0.0, 1.0))
 
 
 # ---- 环境适应性（T5.4）----

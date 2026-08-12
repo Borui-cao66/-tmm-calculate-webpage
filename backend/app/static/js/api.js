@@ -57,6 +57,4 @@ window.App = window.App || {};
       return request('DELETE', path);
     },
   };
-
-  App.ApiError = ApiError;
 })();

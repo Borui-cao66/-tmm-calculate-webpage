@@ -200,7 +200,6 @@ window.App = window.App || {};
     var ctx = canvas.getContext('2d');
     var dpr = window.devicePixelRatio || 1;
     var geom = null;
-    var rafPending = false;
     // 当前悬停状态（requestAnimationFrame 统一消费；mouseleave 时设为 null 即可清空）
     var hover = null; // { wl_nm: number, t: number, r: number, a: number, px: number }
     // Y 轴比例分度刻度（0~1，间隔 0.2）：drawPlot 与 drawAxes 共用

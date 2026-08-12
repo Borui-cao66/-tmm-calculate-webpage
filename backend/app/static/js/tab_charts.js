@@ -18,19 +18,6 @@ window.App = window.App || {};
     'emissivity_short', 'absorptivity_short', 'par_t', 'par_t_w',
     'uv_t', 'visible_t', 'nir_t', 'lw_t',
   ];
-  var METRIC_LABELS_ZH = {
-    total_thickness: '总厚度', density: '密度', specific_heat: '比热容',
-    thermal_conductivity: '导热系数', emissivity_short: '发射率',
-    absorptivity_short: '吸收率', par_t: 'PAR 透过率', par_t_w: 'PAR 加权透过率',
-    uv_t: '紫外平均透过', visible_t: '可见平均透过', nir_t: '近红外平均透过',
-    lw_t: '长波平均透过',
-  };
-  var METRIC_LABELS_EN = {
-    total_thickness: 'Thickness', density: 'Density', specific_heat: 'Specific Heat',
-    thermal_conductivity: 'Conductivity', emissivity_short: 'Emissivity',
-    absorptivity_short: 'Absorptivity', par_t: 'PAR T', par_t_w: 'PAR W T',
-    uv_t: 'UV T', visible_t: 'Vis T', nir_t: 'NIR T', lw_t: 'LW T',
-  };
 
   function render(c) {
     container = c;
@@ -106,11 +93,6 @@ window.App = window.App || {};
 
   function currentLang() {
     return document.getElementById('chart-lang').value;
-  }
-
-  function metricLabel(key, lang) {
-    var table = lang === 'en' ? METRIC_LABELS_EN : METRIC_LABELS_ZH;
-    return table[key] || key;
   }
 
   async function generate() {

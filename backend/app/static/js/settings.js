@@ -11,7 +11,6 @@ window.App = window.App || {};
   var api = App.api;
 
   var container = null;
-  var keyMask = '';
 
   /* 默认计算参数字段定义：字段名（CalcDefaultsOut）/ 标签 / 单位 / 步长；
      type='select' 时渲染下拉框（options=[值,文案]） */
@@ -71,7 +70,6 @@ window.App = window.App || {};
   function loadKeyStatus() {
     ui.run(function () { return api.get('/api/config/api_key'); }, { toast: false })
       .then(function (body) {
-        keyMask = body.mask;
         document.getElementById('set-key-status').textContent = body.configured
           ? '已配置：' + body.mask
           : '未配置密钥，AI 分析将提示缺少密钥。';
@@ -92,7 +90,6 @@ window.App = window.App || {};
     }
     try {
       var body = await ui.run(function () { return api.put('/api/config/api_key', { api_key: value }); });
-      keyMask = body.mask;
       document.getElementById('set-key-status').textContent = '已配置：' + body.mask;
       document.getElementById('set-api-key').value = '';
       document.getElementById('set-api-key').placeholder = body.mask;

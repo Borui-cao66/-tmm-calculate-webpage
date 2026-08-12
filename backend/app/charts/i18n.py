@@ -46,7 +46,6 @@ STRINGS: dict[str, dict[str, str]] = {
         # 结构示意图
         "structure_title": "多层复合膜结构",
         "layer_thickness": "厚度 {v:.0f} μm",
-        "unit_um": "μm",
     },
     LANG_EN: {
         # Spectrum chart
@@ -83,7 +82,6 @@ STRINGS: dict[str, dict[str, str]] = {
         # Structure diagram
         "structure_title": "Multilayer Film Structure",
         "layer_thickness": "thickness {v:.0f} μm",
-        "unit_um": "μm",
     },
 }
 

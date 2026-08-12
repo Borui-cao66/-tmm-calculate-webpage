@@ -45,12 +45,6 @@ body {
   gap: 14px;
 }
 
-.logo-mark {
-  width: 46px;
-  height: 46px;
-  flex: none;
-}
-
 .logo-text {
   display: flex;
   flex-direction: column;
@@ -274,8 +268,6 @@ table.data-table {
 
 .badge.builtin { background: #e8f1fa; color: var(--color-primary-dark); }
 .badge.warn { background: #fdf3e3; color: var(--color-warn); }
-.badge.danger { background: #fbeeee; color: var(--color-danger); }
-.badge.ok { background: #e8f5ef; color: var(--color-ok); }
 
 /* ---- 列表 ---- */
 .item-list { list-style: none; margin: 0; padding: 0; }
@@ -291,15 +283,6 @@ table.data-table {
   margin-bottom: 8px;
   background: var(--color-card);
 }
-
-.item-list li.selected {
-  border-color: var(--color-primary);
-  background: var(--color-primary-light);
-}
-
-.item-main { flex: 1; min-width: 0; }
-.item-title { font-weight: 600; color: var(--color-text); }
-.item-sub { font-size: 12.5px; color: var(--color-text-muted); }
 
 .item-actions { display: flex; gap: 6px; flex: none; }
 
@@ -329,7 +312,7 @@ table.data-table {
   text-align: center;
 }
 
-.chart-box img.chart-img, .chart-box svg.chart-svg {
+.chart-box img.chart-img {
   max-width: 100%;
   max-height: 480px;
   border: none;

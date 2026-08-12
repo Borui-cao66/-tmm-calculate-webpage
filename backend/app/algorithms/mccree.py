@@ -40,9 +40,6 @@ RQE_POINTS: list[tuple[float, float]] = [
     (700.0, 0.58),
 ]
 
-RQE_SOURCE = "McCree, K. J. (1972), Agricultural Meteorology 9:191-216"
-
-
 def _rqe_grid() -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     wl = np.array([p[0] for p in RQE_POINTS], dtype=np.float64)
     rqe = np.array([p[1] for p in RQE_POINTS], dtype=np.float64)
@@ -53,18 +50,6 @@ def mccree_rqe(wavelength_nm: float) -> float:
     """按波长线性插值 McCree RQE；越界时钳制到端点值。"""
     wl, rqe = _rqe_grid()
     return float(np.interp(wavelength_nm, wl, rqe))
-
-
-def rqe_integral(min_nm: float = PAR_MIN_NM, max_nm: float = PAR_MAX_NM) -> float:
-    """McCree RQE 在 [min_nm, max_nm] 上的积分（插值网格梯形积分）。
-
-    作为光谱匹配加权归一化分母（T5.2 验收：积分有限且为正）。
-    """
-    if not (PAR_MIN_NM <= min_nm < max_nm <= PAR_MAX_NM):
-        raise ValueError("积分区间须位于 PAR 波段内且 min < max")
-    grid = np.linspace(min_nm, max_nm, 401)
-    rqe = np.array([mccree_rqe(float(x)) for x in grid], dtype=np.float64)
-    return float(_trapz(rqe, grid))
 
 
 def par_weighted_transmittance(

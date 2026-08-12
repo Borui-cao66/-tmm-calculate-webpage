@@ -21,7 +21,6 @@ PREFERRED_CHINESE_FONTS: tuple[str, ...] = (
     "Noto Sans CJK SC",
     "Source Han Sans SC",
 )
-FALLBACK_FONT = "SimSun"  # M7 字体规则约定的中文兜底字体
 
 
 def resolve_chinese_font() -> str | None:
