@@ -41,12 +41,14 @@ def _optical_matches(
 def _sync_builtin_material(
     db: Session, mid: str, item_copy: dict[str, Any], optical: list[dict[str, Any]]
 ) -> None:
-    """刷新已存在内置材料的光学数据与来源标注（源数据以代码为准）。"""
+    """刷新已存在内置材料的光学数据、来源标注与分类（源数据以代码为准）。"""
     db.query(MaterialOptical).filter_by(material_id=mid).delete()
     db.add_all(MaterialOptical(material_id=mid, **point) for point in optical)
     material = db.get(Material, mid)
-    if material is not None and "source" in item_copy:
-        material.source = item_copy["source"]
+    if material is not None:
+        for field in ("source", "category"):
+            if field in item_copy:
+                setattr(material, field, item_copy[field])
 
 
 def seed_default_data(db: Session) -> dict[str, int]:
@@ -62,8 +64,12 @@ def seed_default_data(db: Session) -> dict[str, int]:
         mid = seed_id("material", item_copy["name"])
         material = db.get(Material, mid)
         if material is not None:
-            if material.builtin and not _optical_matches(db, mid, optical):
-                _sync_builtin_material(db, mid, item_copy, optical)
+            if material.builtin:
+                if not _optical_matches(db, mid, optical):
+                    _sync_builtin_material(db, mid, item_copy, optical)
+                elif "category" in item_copy:
+                    # 光学一致时也同步分类，保证内置材料分类始终以种子为准
+                    material.category = item_copy["category"]
             continue
         db.add(Material(id=mid, builtin=True, **item_copy))
         db.add_all(

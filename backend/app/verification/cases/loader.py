@@ -25,8 +25,8 @@ _SINGLE_THICKNESS_UM = 100.0
 _DOUBLE_THICKNESS_UM = 50.0
 _TRIPLE_THICKNESS_UM = 33.0
 
-# 默认材料分类：仅组合膜材（种子数据均为膜材）
-_DEFAULT_CATEGORY = "膜材"
+# 默认材料分类：仅组合某一分类下的材料（种子数据主分类为 有机材料/聚合物）
+_DEFAULT_CATEGORY = "有机材料/聚合物"
 
 
 def _material_optical_points(db: Session, material_id: str) -> int:

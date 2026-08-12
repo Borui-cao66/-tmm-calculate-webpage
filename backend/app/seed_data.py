@@ -8,6 +8,8 @@ from __future__ import annotations
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
+from app.seed_data_rii import RII_SEED_MATERIALS
+
 # ---- PE：物理模型重建（洛伦兹振荡器 n + 高斯线型 k） ----
 # 覆盖 300–25000nm（默认全网格），基于 PE 分子振动光谱特征（仅 C-C/C-H 键）：
 # 3.42/3.51µm CH2 伸缩、6.84µm CH2 弯曲、7.27µm CH3、13.9µm CH2 摇摆；
@@ -3612,7 +3614,7 @@ _PET_NK: list[dict[str, float]] = [
 SEED_MATERIALS: list[dict[str, Any]] = [
     {
         "name": "聚乙烯膜（PE）",
-        "category": "膜材",
+        "category": "有机材料/聚合物",
         "density": 920.0,
         "thermal_conductivity": 0.33,
         "specific_heat": 2300.0,
@@ -3627,7 +3629,7 @@ SEED_MATERIALS: list[dict[str, Any]] = [
     },
     {
         "name": "低密度聚乙烯膜（LDPE）",
-        "category": "膜材",
+        "category": "有机材料/聚合物",
         "density": 923.0,
         "thermal_conductivity": 0.33,
         "specific_heat": 1900.0,
@@ -3642,7 +3644,7 @@ SEED_MATERIALS: list[dict[str, Any]] = [
     },
     {
         "name": "乙烯-醋酸乙烯酯膜（EVA）",
-        "category": "膜材",
+        "category": "有机材料/聚合物",
         "density": 950.0,
         "thermal_conductivity": 0.35,
         "specific_heat": 2300.0,
@@ -3655,7 +3657,7 @@ SEED_MATERIALS: list[dict[str, Any]] = [
     },
     {
         "name": "聚氯乙烯膜（PVC）",
-        "category": "膜材",
+        "category": "有机材料/聚合物",
         "density": 1380.0,
         "thermal_conductivity": 0.16,
         "specific_heat": 1000.0,
@@ -3668,7 +3670,7 @@ SEED_MATERIALS: list[dict[str, Any]] = [
     },
     {
         "name": "聚酯膜（PET）",
-        "category": "膜材",
+        "category": "有机材料/聚合物",
         "density": 1380.0,
         "thermal_conductivity": 0.24,
         "specific_heat": 1200.0,
@@ -3680,6 +3682,9 @@ SEED_MATERIALS: list[dict[str, Any]] = [
         "optical": _PET_NK,
     },
 ]
+
+# 合并 rii 导入的内置材料（refractiveindex.info，CC0），作为种子数据一部分
+SEED_MATERIALS = SEED_MATERIALS + RII_SEED_MATERIALS
 
 SEED_CROPS: list[dict[str, Any]] = [
     {

@@ -23,7 +23,7 @@ class Material(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
-    category: Mapped[str] = mapped_column(String(50), nullable=False, default="膜材")
+    category: Mapped[str] = mapped_column(String(100), nullable=False, default="")
     density: Mapped[float | None] = mapped_column(Float)  # kg/m³
     thermal_conductivity: Mapped[float | None] = mapped_column(Float)  # W/(m·K)
     specific_heat: Mapped[float | None] = mapped_column(Float)  # J/(kg·K)

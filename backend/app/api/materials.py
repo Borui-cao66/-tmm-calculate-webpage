@@ -21,13 +21,43 @@ def list_materials(
     db: DbSession,
     keyword: str | None = None,
     category: str | None = None,
+    category_path: str | None = None,
+    min_wavelength_nm: float | None = None,
+    max_wavelength_nm: float | None = None,
+    n_min: float | None = None,
+    n_max: float | None = None,
+    k_max: float | None = None,
+    exact: bool = False,
 ) -> list[schemas.MaterialOut]:
-    """材料列表/检索（含光学数据）。"""
-    materials = material_service.list_materials(db, keyword, category)
+    """材料列表/检索（含光学数据）。
+
+    - keyword：模糊匹配名称或分类；exact=1 时名称精确匹配
+    - category：分类完整路径精确匹配
+    - category_path：层级前缀匹配（含该分类及其所有子分类）
+    - 光学属性范围：至少一个光学点落在范围内即命中
+    """
+    materials = material_service.list_materials(
+        db,
+        keyword,
+        category,
+        category_path=category_path,
+        min_wavelength_nm=min_wavelength_nm,
+        max_wavelength_nm=max_wavelength_nm,
+        n_min=n_min,
+        n_max=n_max,
+        k_max=k_max,
+        exact=exact,
+    )
     return [
         material_service.to_out(m, material_service.get_optical(db, m.id))
         for m in materials
     ]
+
+
+@router.get("/categories", response_model=list[schemas.CategoryNode])
+def list_categories(db: DbSession) -> list[schemas.CategoryNode]:
+    """层级分类树（节点含子树材料计数）。"""
+    return material_service.get_category_tree(db)
 
 
 @router.get("/import/template")

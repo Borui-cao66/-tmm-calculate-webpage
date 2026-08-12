@@ -1,4 +1,4 @@
-"""材料库服务：CRUD、删除保护、CSV 导入。"""
+"""材料库服务：CRUD、删除保护、CSV 导入、分类树。"""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import io
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
+from sqlalchemy import func, or_
 from app.errors import (
     MATERIAL_IN_USE,
     MATERIAL_NOT_FOUND,
@@ -15,6 +16,7 @@ from app.errors import (
 )
 from app.models import Material, MaterialOptical, RecordLayer
 from app.schemas import (
+    CategoryNode,
     ImportFailure,
     ImportReport,
     MaterialCreate,
@@ -37,15 +39,128 @@ CSV_TEMPLATE = "wavelength_nm,n,k\n400,1.5,0.001\n550,1.5,0.001\n800,1.5,0.002\n
 
 
 def list_materials(
-    db: Session, keyword: str | None = None, category: str | None = None
+    db: Session,
+    keyword: str | None = None,
+    category: str | None = None,
+    *,
+    category_path: str | None = None,
+    min_wavelength_nm: float | None = None,
+    max_wavelength_nm: float | None = None,
+    n_min: float | None = None,
+    n_max: float | None = None,
+    k_max: float | None = None,
+    exact: bool = False,
 ) -> list[Material]:
-    """按关键字/分类检索材料，按创建时间倒序。"""
+    """检索材料，支持名称/分类关键字、层级分类前缀与光学属性范围筛选。
+
+    - keyword：模糊匹配名称或分类（exact=True 时名称精确匹配）
+    - category：分类精确等值匹配（完整路径）
+    - category_path：层级前缀匹配（含该分类及其所有子分类）
+    - 光学属性：至少一个光学点落在给定范围内即命中
+    """
+    _validate_ranges(min_wavelength_nm, max_wavelength_nm, "波长")
+    _validate_ranges(n_min, n_max, "折射率")
+
     query = db.query(Material)
     if keyword:
-        query = query.filter(Material.name.like(f"%{keyword}%"))
+        if exact:
+            query = query.filter(Material.name == keyword)
+        else:
+            pattern = f"%{keyword}%"
+            query = query.filter(
+                or_(Material.name.like(pattern), Material.category.like(pattern))
+            )
     if category:
         query = query.filter(Material.category == category)
+    if category_path:
+        query = query.filter(
+            or_(
+                Material.category == category_path,
+                Material.category.like(category_path + "/%"),
+            )
+        )
+
+    optical_q = db.query(MaterialOptical.material_id).filter(
+        MaterialOptical.material_id == Material.id
+    )
+    if min_wavelength_nm is not None:
+        optical_q = optical_q.filter(
+            MaterialOptical.wavelength_nm >= min_wavelength_nm
+        )
+    if max_wavelength_nm is not None:
+        optical_q = optical_q.filter(
+            MaterialOptical.wavelength_nm <= max_wavelength_nm
+        )
+    if n_min is not None:
+        optical_q = optical_q.filter(MaterialOptical.n >= n_min)
+    if n_max is not None:
+        optical_q = optical_q.filter(MaterialOptical.n <= n_max)
+    if k_max is not None:
+        optical_q = optical_q.filter(MaterialOptical.k <= k_max)
+    if any(
+        v is not None
+        for v in (
+            min_wavelength_nm,
+            max_wavelength_nm,
+            n_min,
+            n_max,
+            k_max,
+        )
+    ):
+        query = query.filter(optical_q.exists())
+
     return query.order_by(Material.created_at.desc()).all()
+
+
+def _validate_ranges(
+    low: float | None, high: float | None, label: str
+) -> None:
+    """校验数值范围上下限未倒置。"""
+    if low is not None and high is not None and low > high:
+        raise AppError(
+            VALIDATION_ERROR,
+            f"{label}筛选范围无效：最小值大于最大值",
+            {"min": low, "max": high},
+        )
+
+
+def get_category_tree(db: Session) -> list[CategoryNode]:
+    """构建层级分类树（按 '/' 分割），节点 count 为子树内材料总数。"""
+    rows = (
+        db.query(Material.category, func.count(Material.id))
+        .group_by(Material.category)
+        .all()
+    )
+    root: dict[str, dict[str, Any]] = {}
+    for category, cnt in rows:
+        parts = [p.strip() for p in (category or "").split("/") if p.strip()]
+        if not parts:
+            continue
+        node = root
+        for i, part in enumerate(parts):
+            if part not in node:
+                node[part] = {
+                    "name": part,
+                    "path": "/".join(parts[: i + 1]),
+                    "count": 0,
+                    "children": {},
+                }
+            node[part]["count"] += cnt
+            node = node[part]["children"]
+    return [_build_node(v) for _, v in sorted(root.items(), key=lambda kv: kv[0])]
+
+
+def _build_node(raw: dict[str, Any]) -> CategoryNode:
+    """递归将内部字典节点转为 CategoryNode。"""
+    return CategoryNode(
+        name=raw["name"],
+        path=raw["path"],
+        count=raw["count"],
+        children=[
+            _build_node(v)
+            for _, v in sorted(raw["children"].items(), key=lambda kv: kv[0])
+        ],
+    )
 
 
 def get_or_404(db: Session, material_id: str) -> Material:

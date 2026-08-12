@@ -11,6 +11,7 @@ window.App = window.App || {};
   var container = null;
   var materialsCache = [];
   var editingId = null;
+  var categoryNodes = [];
 
   function render(c) {
     container = c;
@@ -18,11 +19,26 @@ window.App = window.App || {};
       ui.card('材料库', '') +
       '<div class="card">' +
       '  <div class="form-row">' +
-      '    <input type="search" id="mat-search" placeholder="按名称检索…" style="min-width:220px">' +
+      '    <input type="search" id="mat-search" placeholder="按名称/分类检索…" style="min-width:200px">' +
+      '    <select id="mat-category"><option value="">全部分类</option></select>' +
       '    <button type="button" class="btn" id="mat-search-btn">检索</button>' +
+      '    <button type="button" class="btn secondary" id="mat-adv-btn">高级筛选</button>' +
       '    <button type="button" class="btn secondary" id="mat-new-btn">＋ 新增材料</button>' +
       '    <button type="button" class="btn secondary" id="mat-import-btn">CSV 导入</button>' +
       '    <a class="btn secondary small" href="/api/materials/import/template" download>下载导入模板</a>' +
+      '  </div>' +
+      '  <div class="form-row" id="mat-adv" style="display:none">' +
+      '    <span style="font-size:12.5px;color:var(--color-text-muted)">波长 nm</span>' +
+      '    <input type="number" step="any" id="f-wl-min" placeholder="≥ 下限" style="width:90px">' +
+      '    <span>—</span>' +
+      '    <input type="number" step="any" id="f-wl-max" placeholder="≤ 上限" style="width:90px">' +
+      '    <span style="font-size:12.5px;color:var(--color-text-muted)">折射率 n</span>' +
+      '    <input type="number" step="any" id="f-n-min" placeholder="≥ 下限" style="width:90px">' +
+      '    <span>—</span>' +
+      '    <input type="number" step="any" id="f-n-max" placeholder="≤ 上限" style="width:90px">' +
+      '    <span style="font-size:12.5px;color:var(--color-text-muted)">消光系数 k ≤</span>' +
+      '    <input type="number" step="any" id="f-k-max" placeholder="上限" style="width:90px">' +
+      '    <button type="button" class="btn small secondary" id="mat-adv-reset">重置</button>' +
       '  </div>' +
       '  <div id="mat-list"></div>' +
       '</div>' +
@@ -35,16 +51,97 @@ window.App = window.App || {};
       }
     });
     document.getElementById('mat-search-btn').addEventListener('click', loadList);
+    document.getElementById('mat-category').addEventListener('change', loadList);
+    document.getElementById('mat-adv-btn').addEventListener('click', function () {
+      var panel = document.getElementById('mat-adv');
+      panel.style.display = panel.style.display === 'none' ? 'flex' : 'none';
+    });
+    document.getElementById('mat-adv-reset').addEventListener('click', function () {
+      ['f-wl-min', 'f-wl-max', 'f-n-min', 'f-n-max', 'f-k-max'].forEach(function (id) {
+        document.getElementById(id).value = '';
+      });
+      document.getElementById('mat-search').value = '';
+      document.getElementById('mat-category').value = '';
+      loadList();
+    });
     document.getElementById('mat-new-btn').addEventListener('click', function () {
       openForm(null);
     });
     document.getElementById('mat-import-btn').addEventListener('click', openImport);
+    loadCategories();
     loadList();
   }
 
+  async function loadCategories() {
+    try {
+      var nodes = await App.ui.run(function () { return api.get('/api/materials/categories'); });
+      categoryNodes = nodes || [];
+      document.getElementById('mat-category').innerHTML =
+        '<option value="">全部分类</option>' + categoryOptionsHtml(nodes || [], 0);
+    } catch (err) {
+      // 分类加载失败不阻塞列表，保留"全部分类"选项
+    }
+  }
+
+  function categoryOptionsHtml(nodes, depth) {
+    var indent = new Array(depth + 1).join('　'); // 全角空格缩进表示层级
+    return nodes.map(function (node) {
+      var html = '<option value="' + ui.escapeHtml(node.path) + '">' +
+        indent + ui.escapeHtml(node.name) + ' (' + node.count + ')</option>';
+      if (node.children && node.children.length) {
+        html += categoryOptionsHtml(node.children, depth + 1);
+      }
+      return html;
+    }).join('');
+  }
+
+  function categoryDatalistHtml(nodes) {
+    var out = [];
+    function walk(list) {
+      list.forEach(function (node) {
+        out.push('<option value="' + ui.escapeHtml(node.path) + '"></option>');
+        if (node.children && node.children.length) {
+          walk(node.children);
+        }
+      });
+    }
+    walk(nodes || []);
+    return out.join('');
+  }
+
+  function collectAdvFilters() {
+    var nums = {
+      min_wavelength_nm: 'f-wl-min',
+      max_wavelength_nm: 'f-wl-max',
+      n_min: 'f-n-min',
+      n_max: 'f-n-max',
+      k_max: 'f-k-max',
+    };
+    var parts = [];
+    Object.keys(nums).forEach(function (key) {
+      var raw = document.getElementById(nums[key]).value.trim();
+      if (raw !== '') {
+        parts.push(key + '=' + encodeURIComponent(raw));
+      }
+    });
+    return parts.join('&');
+  }
+
   async function loadList() {
+    var params = [];
     var keyword = document.getElementById('mat-search').value.trim();
-    var path = keyword ? '/api/materials?keyword=' + encodeURIComponent(keyword) : '/api/materials';
+    if (keyword) {
+      params.push('keyword=' + encodeURIComponent(keyword));
+    }
+    var cat = document.getElementById('mat-category').value;
+    if (cat) {
+      params.push('category_path=' + encodeURIComponent(cat));
+    }
+    var adv = collectAdvFilters();
+    if (adv) {
+      params.push(adv);
+    }
+    var path = params.length ? '/api/materials?' + params.join('&') : '/api/materials';
     try {
       var list = await App.ui.run(function () { return api.get(path); });
       materialsCache = list;
@@ -127,8 +224,9 @@ window.App = window.App || {};
       '<h3>' + (material ? '编辑材料' : '新增材料') + '</h3>' +
       '<div class="form-row">' +
       '  <div class="form-group"><label>名称 *</label><input type="text" id="m-name" value="' + ui.escapeHtml(m.name || '') + '"></div>' +
-      '  <div class="form-group"><label>类别</label><input type="text" id="m-category" value="' + ui.escapeHtml(m.category || '膜材') + '"></div>' +
+      '  <div class="form-group"><label>类别（层级路径，如 无机材料/半导体）</label><input type="text" id="m-category" list="m-cat-list" placeholder="如：无机材料/半导体" value="' + ui.escapeHtml(m.category || '') + '"></div>' +
       '</div>' +
+      '<datalist id="m-cat-list"></datalist>' +
       '<div class="form-row">' +
       '  <div class="form-group"><label>密度 kg/m³</label><input type="number" step="any" id="m-density" value="' + (m.density === undefined || m.density === null ? '' : m.density) + '"></div>' +
       '  <div class="form-group"><label>导热系数 W/(m·K)</label><input type="number" step="any" id="m-conduct" value="' + (m.thermal_conductivity === undefined || m.thermal_conductivity === null ? '' : m.thermal_conductivity) + '"></div>' +
@@ -152,6 +250,7 @@ window.App = window.App || {};
       '</div>' +
       '</div></div>';
     container.insertAdjacentHTML('beforeend', html);
+    document.getElementById('m-cat-list').innerHTML = categoryDatalistHtml(categoryNodes);
 
     document.getElementById('mat-form').addEventListener('click', function (e) {
       if (e.target.id === 'mat-form') {
@@ -229,7 +328,7 @@ window.App = window.App || {};
     }
     var payload = {
       name: name,
-      category: document.getElementById('m-category').value.trim() || '膜材',
+      category: document.getElementById('m-category').value.trim(),
       density: num('m-density'),
       thermal_conductivity: num('m-conduct'),
       specific_heat: num('m-heat'),
@@ -277,6 +376,7 @@ window.App = window.App || {};
       });
       ui.toast(editingId ? '材料已更新' : '材料已新增', 'success');
       closeForm();
+      loadCategories();
       loadList();
     } catch (err) {
       // run 已提示
@@ -291,7 +391,8 @@ window.App = window.App || {};
       '<div class="modal">' +
       '<h3>CSV 导入光学常数</h3>' +
       '<div class="form-group" style="margin-bottom:10px"><label>材料名称 *</label><input type="text" id="imp-name"></div>' +
-      '<div class="form-group" style="margin-bottom:10px"><label>类别</label><input type="text" id="imp-category" value="膜材"></div>' +
+      '<div class="form-group" style="margin-bottom:10px"><label>类别（层级路径，如 无机材料/半导体）</label><input type="text" id="imp-category" list="imp-cat-list" placeholder="如：无机材料/半导体" value=""></div>' +
+      '<datalist id="imp-cat-list"></datalist>' +
       '<div class="form-group" style="margin-bottom:10px">' +
       '  <label>CSV 内容（表头 wavelength_nm,n,k，每行一个点；支持 # 注释行）</label>' +
       '  <textarea id="imp-csv" rows="8" style="width:100%" placeholder="wavelength_nm,n,k&#10;400,1.5,0.001&#10;550,1.49,0.001"></textarea>' +
@@ -303,6 +404,7 @@ window.App = window.App || {};
       '</div>' +
       '</div></div>';
     container.insertAdjacentHTML('beforeend', html);
+    document.getElementById('imp-cat-list').innerHTML = categoryDatalistHtml(categoryNodes);
 
     document.getElementById('mat-import').addEventListener('click', function (e) {
       if (e.target.id === 'mat-import') {
@@ -325,7 +427,7 @@ window.App = window.App || {};
         var report = await ui.run(function () {
           return api.post('/api/materials/import', {
             name: name,
-            category: document.getElementById('imp-category').value.trim() || '膜材',
+            category: document.getElementById('imp-category').value.trim(),
             csv: csv,
           });
         });
@@ -338,6 +440,7 @@ window.App = window.App || {};
           (failureHtml ? '<ul class="item-list">' + failureHtml + '</ul>' : '') +
           '</div>';
         ui.toast('导入完成', 'success');
+        loadCategories();
         loadList();
       } catch (err) {
         // run 已提示

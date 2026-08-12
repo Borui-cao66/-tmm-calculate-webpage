@@ -29,6 +29,12 @@ COHERENCY_THRESHOLD = 0.01
 # 干涉条纹被平均掉；厚透明层继续按相干计算会出现非物理的 Fabry-Perot 条纹。
 COHERENT_MAX_THICKNESS_RATIO = 2.0
 
+# 完全吸收判定阈值：非相干层单程透过率 P 低于该值时（对应 αd > ~69，
+# double 下 e^-αd 已下溢为 0），层视为完全不透光。inc_tmm 会将 P 钳制为
+# 1e-30 避免除零，导致此类层仍输出 1e-30 量级伪透射；物理上透射应为 0
+# （与 rii 等参考计算器的 double 下溢行为一致），由 compute 归零修正。
+_OPAQUE_P_LIMIT = 1e-30
+
 _ALGO_TMM = "tmm"
 _ALGO_INCOHERENT = "incoherent"
 
@@ -99,6 +105,39 @@ def _run_inc_tmm(
     return r_value, t_value, 1.0 - r_value - t_value
 
 
+def _has_fully_opaque_layer(
+    n_list: list[complex],
+    thickness_nm: list[float],
+    wavelength_nm: float,
+    coherency: list[str],
+    n0: float,
+    n_out: float,
+    angle_deg: float,
+) -> bool:
+    """是否存在单程透过率低于 double 可表达下限的非相干层。
+
+    此类层在 inc_tmm 内 P 被钳制为 _OPAQUE_P_LIMIT，最终透射会得到 1e-30
+    量级伪值；物理上透射已下溢为 0，需由调用方归零。
+    """
+    full_n, _ = _full_stack(n_list, thickness_nm, n0, n_out)
+    th_list = list_snell(np.asarray(full_n, dtype=complex), np.radians(angle_deg))  # type: ignore[no-untyped-call]
+    return any(
+        coherency[i] == "i"
+        and _single_pass_transmittance(
+            n_list[i], thickness_nm[i], wavelength_nm, np.cos(th_list[i + 1])
+        )
+        < _OPAQUE_P_LIMIT
+        for i in range(len(coherency))
+    )
+
+
+def _apply_opaque_zero(t_value: float, r_value: float, opaque: bool) -> tuple[float, float]:
+    """完全吸收层存在时，透射强制为 0（吸收 = 1 - R）。"""
+    if not opaque:
+        return t_value, 1.0 - r_value - t_value
+    return 0.0, 1.0 - r_value
+
+
 def compute(
     n_list: list[complex],
     thickness_nm: list[float],
@@ -125,16 +164,21 @@ def compute(
         n_list, thickness_nm, wavelength_nm, n0=n0, n_out=n_out, angle_deg=angle_deg
     )
     inc_indices = tuple(i for i, c in enumerate(coherency) if c == "i")
+    opaque = _has_fully_opaque_layer(
+        n_list, thickness_nm, wavelength_nm, coherency, n0, n_out, angle_deg
+    )
 
     r_value, t_value, a_value = _run_inc_tmm(
         full_n, full_d, coherency, wavelength_nm, n0, angle_deg, polarization
     )
+    t_value, a_value = _apply_opaque_zero(t_value, r_value, opaque)
     ok, reason = stability_check(r_value, t_value, a_value, tol=energy_tol)
     if not ok and inc_indices:
         # 保守兜底：全部层按非相干重算一次
         r_value, t_value, a_value = _run_inc_tmm(
             full_n, full_d, ["i"] * len(coherency), wavelength_nm, n0, angle_deg, polarization
         )
+        t_value, a_value = _apply_opaque_zero(t_value, r_value, opaque)
         ok, reason = stability_check(r_value, t_value, a_value, tol=energy_tol)
     if not ok:
         raise ValueError(f"光学计算不稳定（inc_tmm）：{reason}")

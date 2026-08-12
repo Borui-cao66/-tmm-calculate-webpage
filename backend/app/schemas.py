@@ -24,7 +24,7 @@ class MaterialCreate(BaseModel):
     """新增材料请求。"""
 
     name: str = Field(min_length=1, max_length=100)
-    category: str = Field(default="膜材", max_length=50)
+    category: str = Field(default="", max_length=100, description="层级分类路径，如 无机材料/半导体")
     density: float | None = Field(default=None, gt=0, description="kg/m³")
     thermal_conductivity: float | None = Field(default=None, gt=0, description="W/(m·K)")
     specific_heat: float | None = Field(default=None, gt=0, description="J/(kg·K)")
@@ -37,7 +37,7 @@ class MaterialUpdate(BaseModel):
     """编辑材料请求（全部字段可选，仅更新提供的字段）。"""
 
     name: str | None = Field(default=None, min_length=1, max_length=100)
-    category: str | None = Field(default=None, max_length=50)
+    category: str | None = Field(default=None, max_length=100)
     density: float | None = Field(default=None, gt=0)
     thermal_conductivity: float | None = Field(default=None, gt=0)
     specific_heat: float | None = Field(default=None, gt=0)
@@ -63,11 +63,20 @@ class MaterialOut(BaseModel):
     optical: list[OpticalPointOut] = []
 
 
+class CategoryNode(BaseModel):
+    """分类树节点（层级结构，name 为单层名称，path 为完整路径）。"""
+
+    name: str
+    path: str
+    count: int = 0
+    children: list["CategoryNode"] = []
+
+
 class MaterialImportRequest(BaseModel):
     """CSV 导入请求。"""
 
     name: str = Field(min_length=1, max_length=100)
-    category: str = Field(default="膜材", max_length=50)
+    category: str = Field(default="", max_length=100, description="层级分类路径，如 无机材料/半导体")
     csv: str = Field(min_length=1, description="CSV 文本，表头支持 wavelength_nm,n,k 或 λ(nm),n,k")
 
 
