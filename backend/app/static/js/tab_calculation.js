@@ -35,6 +35,7 @@ window.App = window.App || {};
       '      <div class="form-group"><label>波长上限 nm</label><input type="number" step="any" id="cfg-wl-max" value="25000"></div>' +
       '      <div class="form-group"><label>采样点数</label><input type="number" id="cfg-samples" value="1000"></div>' +
       '    </div>' +
+      '    <div id="calc-coverage-status"></div>' +
       '    <div class="form-row">' +
       '      <div class="form-group"><label>网格类型</label><select id="cfg-grid"><option value="log">对数</option><option value="linear">线性</option></select></div>' +
       '      <div class="form-group"><label>入射角 °</label><input type="number" step="any" id="cfg-angle" value="0"></div>' +
@@ -80,6 +81,7 @@ window.App = window.App || {};
         ];
       }
       renderLayers();
+      updateCoverageStatus();
     });
   }
 
@@ -169,6 +171,7 @@ window.App = window.App || {};
       var index = Number(row.dataset.index);
       row.querySelector('.layer-mat').addEventListener('change', function () {
         layers[index].material_id = this.value;
+        updateCoverageStatus();
       });
       row.querySelector('.layer-thick').addEventListener('input', function () {
         layers[index].thickness = Number(this.value);
@@ -228,6 +231,103 @@ window.App = window.App || {};
     renderLayers();
   }
 
+  // ---- 波长数据覆盖提示（仅使用实测数据，不做外推） ----
+
+  function fmt0(value) {
+    var n = Number(value);
+    return isFinite(n) ? Math.round(n).toString() : '—';
+  }
+
+  // 计算当前层组合的公共可计算波长范围（各层材料覆盖区间的交集）
+  function currentCoverage() {
+    var ranges = [];
+    layers.forEach(function (layer) {
+      if (!layer.material_id) {
+        return;
+      }
+      var mat = materialsCache.find(function (m) { return m.id === layer.material_id; });
+      if (!mat || !mat.optical || mat.optical.length < 2) {
+        return;
+      }
+      var wls = mat.optical.map(function (p) { return p.wavelength_nm; });
+      ranges.push({
+        name: mat.name,
+        min: Math.min.apply(null, wls),
+        max: Math.max.apply(null, wls),
+      });
+    });
+    if (!ranges.length) {
+      return null;
+    }
+    var min = Math.max.apply(null, ranges.map(function (r) { return r.min; }));
+    var max = Math.min.apply(null, ranges.map(function (r) { return r.max; }));
+    var limiting = ranges
+      .filter(function (r) { return r.min === min || r.max === max; })
+      .map(function (r) { return r.name; });
+    return { min: min, max: max, limiting: limiting };
+  }
+
+  function coverageHintHtml(coverage) {
+    if (!coverage) {
+      return '选择材料后，此处将显示当前组合的可计算波长范围';
+    }
+    var limited = coverage.limiting && coverage.limiting.length
+      ? '（受限材料：' + coverage.limiting.map(function (n) { return ui.escapeHtml(n); }).join('、') + '）'
+      : '';
+    return '当前材料组合可计算波长范围：<strong>' + fmt0(coverage.min) + '–' + fmt0(coverage.max) + ' nm</strong>' +
+      limited + '。计算仅使用实测数据。';
+  }
+
+  function updateCoverageStatus() {
+    var wrap = document.getElementById('calc-coverage-status');
+    if (wrap) {
+      wrap.innerHTML = '<p class="field-hint">' + coverageHintHtml(currentCoverage()) + '</p>';
+    }
+  }
+
+  // 展开高级参数面板（展示波长输入与提示）
+  function expandAdvanced() {
+    var adv = document.getElementById('calc-adv');
+    var toggle = document.getElementById('calc-adv-toggle');
+    if (adv && adv.style.display === 'none') {
+      adv.style.display = 'block';
+      if (toggle) {
+        toggle.textContent = '高级参数 ▴';
+      }
+    }
+  }
+
+  // 渲染内联错误：波长范围超出数据覆盖，并提供一键修正
+  function renderCoverageError(coverage, requested) {
+    var wrap = document.getElementById('calc-coverage-status');
+    if (!wrap) {
+      return;
+    }
+    var reqText = requested
+      ? fmt0(requested.wavelength_min_nm) + '–' + fmt0(requested.wavelength_max_nm) + ' nm'
+      : '当前输入';
+    var limited = coverage.limiting && coverage.limiting.length
+      ? '。受限材料：' + coverage.limiting.map(function (n) { return ui.escapeHtml(n); }).join('、')
+      : '';
+    wrap.innerHTML =
+      '<div class="coverage-error" role="alert">' +
+      '  <p class="coverage-error-title">波长范围超出数据覆盖</p>' +
+      '  <p>您输入的 ' + reqText + ' 超出所选材料的光学数据覆盖范围。' +
+      '当前可计算范围为 <strong>' + fmt0(coverage.min) + '–' + fmt0(coverage.max) + ' nm</strong>' +
+      limited + '。超出部分没有实测数据，无法计算。</p>' +
+      '  <button type="button" class="btn small secondary" id="cfg-coverage-fix">使用可计算范围</button>' +
+      '</div>';
+    var fix = document.getElementById('cfg-coverage-fix');
+    if (fix) {
+      fix.addEventListener('click', function () {
+        document.getElementById('cfg-wl-min').value = fmt0(coverage.min);
+        document.getElementById('cfg-wl-max').value = fmt0(coverage.max);
+        updateCoverageStatus();
+        ui.toast('波长范围已调整为可计算范围', 'success');
+      });
+    }
+  }
+
   function collectConfig() {
     return {
       wavelength_min_nm: Number(document.getElementById('cfg-wl-min').value),
@@ -258,6 +358,14 @@ window.App = window.App || {};
       return;
     }
     var config = collectConfig();
+    // 前端预检：波长范围必须落在材料实测数据覆盖区间内（不做外推）
+    var coverage = currentCoverage();
+    if (coverage && (config.wavelength_min_nm < coverage.min || config.wavelength_max_nm > coverage.max)) {
+      expandAdvanced();
+      renderCoverageError(coverage, config);
+      ui.toast('波长范围超出材料数据覆盖范围，请调整后重试', 'error');
+      return;
+    }
     try {
       currentResult = await ui.run(function () {
         return api.post('/api/calculation', { layers: validLayers, config: config });
@@ -271,7 +379,23 @@ window.App = window.App || {};
       renderResult(validLayers, config, currentResult);
       ui.toast('计算完成', 'success');
     } catch (err) {
-      // run 已提示
+      // 后端兜底：数据覆盖超范围时展示内联错误（含精确可计算范围）
+      if (err && err.code === 'WAVELENGTH_OUT_OF_RANGE') {
+        var detail = err.detail || {};
+        expandAdvanced();
+        renderCoverageError(
+          {
+            min: detail.min_nm != null ? detail.min_nm : NaN,
+            max: detail.max_nm != null ? detail.max_nm : NaN,
+            limiting: detail.limiting_materials || [],
+          },
+          {
+            wavelength_min_nm: detail.request_min_nm != null ? detail.request_min_nm : config.wavelength_min_nm,
+            wavelength_max_nm: detail.request_max_nm != null ? detail.request_max_nm : config.wavelength_max_nm,
+          }
+        );
+      }
+      // 其他错误：run 已 toast
     }
   }
 

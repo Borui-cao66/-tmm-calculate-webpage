@@ -7,11 +7,12 @@ window.App = window.App || {};
   'use strict';
 
   class ApiError extends Error {
-    constructor(message, code, status) {
+    constructor(message, code, status, detail) {
       super(message);
       this.name = 'ApiError';
       this.code = code || 'UNKNOWN';
       this.status = status || 0;
+      this.detail = detail || null;
     }
   }
 
@@ -38,7 +39,7 @@ window.App = window.App || {};
     }
     if (!resp.ok) {
       const message = (data && data.message) || '请求失败（HTTP ' + resp.status + '）';
-      throw new ApiError(message, data && data.code, resp.status);
+      throw new ApiError(message, data && data.code, resp.status, data && data.detail);
     }
     return data;
   }

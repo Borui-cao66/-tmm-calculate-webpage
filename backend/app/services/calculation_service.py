@@ -1,11 +1,13 @@
 """性能计算编排服务（M2）。
 
-流程：解析配置 → 校验层结构（T2.11）→ 读材料并插值 → 热性能混合 →
+流程：解析配置 → 校验层结构（T2.11）→ 数据覆盖校验（波长范围必须完全落在
+各层材料实测数据覆盖区间内，不做外推）→ 读材料并插值 → 热性能混合 →
 光学计算（单程透过率阈值策略，内嵌 TMM 参考库 inc_tmm，逐波长稳定性自检）
 → 长波发射率（基尔霍夫）→ PAR 指标 → 光谱分段汇总 → 组装 CalculationResult。
 
-降级记录：对每个存在非相干层或发生外推的波长记录触发原因，并按连续
-区间合并为 DegradedEvent（详细设计 §5 M2）。
+波长覆盖：仅使用材料实测数据计算；请求范围超出覆盖区间时返回
+WAVELENGTH_OUT_OF_RANGE（含可计算范围 min/max 与受限材料）。
+降级记录：仅保留非相干层与波段未覆盖（missing_band）两类说明，不再外推。
 """
 
 from __future__ import annotations
@@ -47,6 +49,7 @@ from app.errors import (
     CALCULATION_FAILED,
     OPTICAL_DATA_INSUFFICIENT,
     VALIDATION_ERROR,
+    WAVELENGTH_OUT_OF_RANGE,
     AppError,
 )
 from app.schemas import (
@@ -161,10 +164,62 @@ def _validate_layers(db: Session, layers: list[Any]) -> list[Any]:
     return materials
 
 
+def _material_coverage(optical: list[Any]) -> tuple[float, float]:
+    """材料光学数据的波长覆盖区间（最小/最大数据波长，单位 nm）。"""
+    wls = [float(o.wavelength_nm) for o in optical]
+    return min(wls), max(wls)
+
+
+def resolve_data_coverage(
+    layer_materials: list[Any],
+) -> tuple[float, float, list[str]]:
+    """识别所有层材料的数据覆盖边界（取各层覆盖区间的交集）。
+
+    返回 (cover_min, cover_max, limiting_materials)：
+    - cover_min = 所有层数据最小波长的最大值；
+    - cover_max = 所有层数据最大波长的最小值；
+    - limiting_materials 为导致范围收窄的材料名（用于用户提示）。
+    交集为空时 cover_min > cover_max（由调用方按超出范围处理）。
+    """
+    ranges = [(material.name, *_material_coverage(optical)) for material, optical in layer_materials]
+    cover_min = max(r[1] for r in ranges)
+    cover_max = min(r[2] for r in ranges)
+    limiting = [r[0] for r in ranges if r[1] == cover_min or r[2] == cover_max]
+    return cover_min, cover_max, limiting
+
+
+def _validate_wavelength_coverage(
+    cfg: dict[str, Any], cover_min: float, cover_max: float, limiting: list[str]
+) -> None:
+    """波长范围必须完全落在数据覆盖区间内（仅实测数据，不做外推）。
+
+    超出时返回 WAVELENGTH_OUT_OF_RANGE，detail 携带可计算范围供前端提示。
+    """
+    req_min, req_max = cfg["wavelength_min_nm"], cfg["wavelength_max_nm"]
+    if req_min < cover_min or req_max > cover_max:
+        raise AppError(
+            WAVELENGTH_OUT_OF_RANGE,
+            (
+                f"波长范围 {req_min:.0f}–{req_max:.0f} nm 超出所选材料的数据覆盖范围，"
+                f"当前可计算范围为 {cover_min:.0f}–{cover_max:.0f} nm"
+            ),
+            {
+                "min_nm": cover_min,
+                "max_nm": cover_max,
+                "request_min_nm": req_min,
+                "request_max_nm": req_max,
+                "limiting_materials": limiting,
+            },
+        )
+
+
 def _load_layer_nk(
     optical: list[Any], grid: NDArray[np.float64]
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """材料光学数据在目标网格上插值（n 对数-对数、k 线性，越界端点外推）。"""
+    """材料光学数据在目标网格上插值（n 对数-对数、k 线性）。
+
+    网格已由数据覆盖校验保证落在实测范围内，不发生端点外推。
+    """
     wl_data = np.array([o.wavelength_nm for o in optical], dtype=np.float64)
     n_data = np.array([o.n for o in optical], dtype=np.float64)
     k_data = np.array([o.k for o in optical], dtype=np.float64)
@@ -248,15 +303,20 @@ def _band_mean(
 
 
 def validate_calculation_request(db: Session, request: CalculationRequest) -> None:
-    """T2.12 校验接口调用：仅校验配置与层结构，不执行计算。"""
-    resolve_calculation_config(db, request.config)
-    _validate_layers(db, request.layers)
+    """T2.12 校验接口调用：校验配置、层结构与数据覆盖，不执行计算。"""
+    cfg = resolve_calculation_config(db, request.config)
+    layer_materials = _validate_layers(db, request.layers)
+    cover_min, cover_max, limiting = resolve_data_coverage(layer_materials)
+    _validate_wavelength_coverage(cfg, cover_min, cover_max, limiting)
 
 
 def calculate(db: Session, request: CalculationRequest) -> CalculationResult:
     """执行完整性能计算（T2.10 编排）。"""
     cfg = resolve_calculation_config(db, request.config)
     layer_materials = _validate_layers(db, request.layers)
+    # 波长覆盖校验：仅使用实测数据，超出可计算范围直接报错（不再外推）
+    cover_min, cover_max, limiting = resolve_data_coverage(layer_materials)
+    _validate_wavelength_coverage(cfg, cover_min, cover_max, limiting)
 
     # ---- 热性能混合 ----------------------------------------------------------
     thermal_inputs = [
@@ -307,23 +367,9 @@ def calculate(db: Session, request: CalculationRequest) -> CalculationResult:
         cfg["grid_type"],
     )
     layer_nk: list[tuple[NDArray[np.float64], NDArray[np.float64]]] = []
-    coverage_events: list[DegradedEvent] = []
-    for (_layer, (material, optical)) in zip(request.layers, layer_materials, strict=True):
-        wl_data = np.array([o.wavelength_nm for o in optical], dtype=np.float64)
+    for (_layer, (_material, optical)) in zip(request.layers, layer_materials, strict=True):
         n, k = _load_layer_nk(optical, grid)
         layer_nk.append((n, k))
-        if float(wl_data[0]) > float(grid[0]) or float(wl_data[-1]) < float(grid[-1]):
-            coverage_events.append(
-                DegradedEvent(
-                    algorithm="extrapolation",
-                    reason=(
-                        f"材料「{material.name}」光学数据仅覆盖 "
-                        f"{wl_data[0]:.0f}~{wl_data[-1]:.0f} nm，区间外按端点值外推"
-                    ),
-                    wavelength_min_nm=float(grid[0]),
-                    wavelength_max_nm=float(grid[-1]),
-                )
-            )
 
     thickness_nm = [
         thickness_to_um(layer.thickness, layer.unit) * 1000.0
@@ -351,7 +397,7 @@ def calculate(db: Session, request: CalculationRequest) -> CalculationResult:
     wl_array = np.asarray(grid, dtype=np.float64)
     t_array = np.asarray(t_vals, dtype=np.float64)
     a_array = np.asarray(a_vals, dtype=np.float64)
-    events = _merge_events(degrade_events, grid) + coverage_events
+    events = _merge_events(degrade_events, grid)
 
     # ---- 长波发射率（基尔霍夫）------------------------------------------------
     # 波长网格未覆盖长波波段时置 None，并记录 missing_band 降级事件。
