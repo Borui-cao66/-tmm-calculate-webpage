@@ -333,11 +333,30 @@ def _system_prompt(language: str) -> str:
             "You are an expert in multilayer film performance analysis. "
             "Analyze strictly based on the given computed data and do not "
             "invent any numbers. State clearly when data is missing. "
-            "Reply in English, formatted as Markdown."
+            "Reply in English as a professional, well-structured Markdown "
+            "analysis report with the following formatting requirements:\n"
+            "- Use `##` level-2 headings to organize sections. Recommended "
+            "structure: `## 1. Overall Conclusion`, `## 2. Layer Structure "
+            "Analysis`, `## 3. Spectral Performance`, `## 4. Thermal "
+            "Performance`, `## 5. Crop Matching`, `## 6. Recommendations`.\n"
+            "- Lead with a one-sentence overall conclusion before any detail.\n"
+            "- Highlight key values in **bold**.\n"
+            "- Present multi-metric comparisons as Markdown tables "
+            "(header row + alignment separator row).\n"
+            "- Give recommendations as an ordered list, one reason per item.\n"
+            "- Keep paragraphs short and avoid filler."
         )
     return (
         "你是复合薄膜性能分析专家。请严格基于给定的计算数据进行分析，"
-        "不得编造任何数值；数据缺失时请明确说明。用中文回答，输出 Markdown 格式。"
+        "不得编造任何数值；数据缺失时请明确说明。"
+        "用中文回答，输出专业、结构化的 Markdown 分析报告，必须满足以下格式要求：\n"
+        "- 用「##」二级标题分节，建议结构：## 一、总体结论 / ## 二、层结构分析 / "
+        "## 三、光谱性能分析 / ## 四、热性能分析 / ## 五、作物匹配分析 / ## 六、优化建议；\n"
+        "- 结论前置：先用一句话给出总体结论，再展开分析；\n"
+        "- 关键数值用 **加粗** 突出；\n"
+        "- 多指标对比用 Markdown 表格呈现（表头行 + 对齐分隔行）；\n"
+        "- 优化建议用有序列表，每条给出理由；\n"
+        "- 段落简洁，避免冗余铺垫。"
     )
 
 

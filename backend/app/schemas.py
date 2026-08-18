@@ -347,20 +347,22 @@ class PairCompareRow(BaseModel):
 
 
 class PairCompareOut(BaseModel):
-    """两两对比响应：并排表格 + 对比图。"""
+    """两两对比响应：并排表格 + 性能对比图 + TRA 光谱对比图。"""
 
     record1: RecordSummaryOut
     record2: RecordSummaryOut
     rows: list[PairCompareRow]
     charts: list[ChartFileOut] = []
+    tra_charts: list[ChartFileOut] = []
 
 
 class MultiCompareOut(BaseModel):
-    """多记录汇总对比响应：指标矩阵 + 汇总图。"""
+    """多记录汇总对比响应：指标矩阵 + 汇总图 + TRA 光谱对比图。"""
 
     sort_by: str | None
     records: list[RecordSummaryOut]
     charts: list[ChartFileOut] = []
+    tra_charts: list[ChartFileOut] = []
 
 
 # ---- M5 作物匹配 ---------------------------------------------------------------

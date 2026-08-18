@@ -8,12 +8,12 @@
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.lines import Line2D
-from matplotlib.patches import Patch, Rectangle
+from matplotlib.patches import Rectangle
 from matplotlib.ticker import MaxNLocator
 
 from app.charts.i18n import tr
@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from matplotlib.figure import Figure
+    from numpy.typing import NDArray
 
 # 默认光谱区段（与 M2 默认一致）
 DEFAULT_PAR_BAND = (400.0, 700.0)
@@ -50,8 +51,9 @@ def render_spectrum_chart(
 ) -> Figure:
     """光谱曲线图：x=波长（nm，线性/对数可选），y=T/R/A 三曲线。
 
-    高亮 PAR 与长波区段；图例合并显示曲线与色块说明；横轴自适应 ±5% 边距
-    + 6~8 个刻度；关键指标紧贴图例下方合并显示于右上角。
+    高亮 PAR 与长波区段；7 项注释（T/R/A 图例、PAR/长波区段说明、关键指标）
+    全部置于比例 1 上方的预留条带内，与曲线零重叠；横轴自适应 ±5% 边距
+    + 6~8 个刻度。
     """
     apply_style()
     wl = np.asarray(wavelengths_nm, dtype=np.float64)
@@ -83,65 +85,263 @@ def render_spectrum_chart(
 
     ax.set_xlabel(tr(lang, "wavelength_axis"))
     ax.set_ylabel(tr(lang, "ratio_axis"))
-    ax.set_ylim(-0.02, 1.05)
+    # 纵轴在比例 1 上方预留注释条带：数据区 0~1，条带 1.0~1.36
+    ax.set_ylim(-0.02, 1.36)
     # 左侧比例分度：固定 0~1，间隔 0.2；标签与前端显示图一致（0/1 不带小数）
     ax.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
     ax.set_yticklabels(["0", "0.2", "0.4", "0.6", "0.8", "1"])
     ax.set_title(tr(lang, "spectrum_title"))
 
-    # 合并图例：3条曲线 + 2个波段色块说明（右上角，紧凑布局）
-    legend_handles: list[Line2D | Patch] = [
-        Line2D([0], [0], color=NATURE_PALETTE[0], lw=1.6),
-        Line2D([0], [0], color=NATURE_PALETTE[1], lw=1.6),
-        Line2D([0], [0], color=NATURE_PALETTE[2], lw=1.6),
-    ]
-    legend_labels: list[str] = [
-        tr(lang, "transmittance"),
-        tr(lang, "reflectance"),
-        tr(lang, "absorptance"),
+    # 顶部注释条带：7 项注释全部置于比例 1 上方预留空间，与曲线零重叠
+    _draw_top_annotation_strip(
+        ax,
+        lang=lang,
+        par_band=par_band,
+        lw_band=lw_band,
+        par_mean_t=par_mean_t,
+        emissivity=emissivity,
+    )
+    return fig
+
+
+def _text_width_frac(text: str) -> float:
+    """估算文本宽度（axes 横向占比）：中文字符按全宽，其余按半宽。"""
+    return sum(0.0175 if ord(ch) > 127 else 0.0088 for ch in text)
+
+
+def _draw_top_annotation_strip(
+    ax: Any,
+    *,
+    lang: str,
+    par_band: tuple[float, float] | None,
+    lw_band: tuple[float, float] | None,
+    par_mean_t: float | None,
+    emissivity: float | None,
+) -> None:
+    """在比例 1 上方的预留条带内排布 7 项注释。
+
+    第一行（左起）：透射率 / 反射率 / 吸收率 彩色线段 + PAR 光合区 /
+    长波热区 色块说明；第二行（右对齐）：PAR 平均透过率 / 长波发射率。
+    文本过宽时自动缩小字号，保证不溢出绘图区。
+    """
+    seg_w = 0.030
+    gap = 0.012
+    inter_gap = 0.014
+    swatch_w = 0.026
+    swatch_h = 0.022
+    line_y = 0.925
+    metric_y = 0.805
+
+    items: list[tuple[str, str, str]] = [
+        ("line", tr(lang, "transmittance"), NATURE_PALETTE[0]),
+        ("line", tr(lang, "reflectance"), NATURE_PALETTE[1]),
+        ("line", tr(lang, "absorptance"), NATURE_PALETTE[2]),
     ]
     if par_band is not None:
-        legend_handles.append(Patch(facecolor=PAR_BAND_COLOR, edgecolor="none"))
-        legend_labels.append(
-            tr(lang, "par_region")
-            + f" ({int(par_band[0])}~{int(par_band[1])} nm)"
+        items.append(
+            (
+                "patch",
+                tr(lang, "par_region") + f" ({int(par_band[0])}~{int(par_band[1])} nm)",
+                PAR_BAND_COLOR,
+            )
         )
     if lw_band is not None:
-        legend_handles.append(Patch(facecolor=LW_BAND_COLOR, edgecolor="none"))
-        # 长波段值以 nm 存储，显示时转为 μm（8000 nm → 8 μm）
-        legend_labels.append(
-            tr(lang, "lw_region")
-            + f" ({int(lw_band[0] / 1000)}~{int(lw_band[1] / 1000)} μm)"
+        items.append(
+            (
+                "patch",
+                tr(lang, "lw_region") + f" ({int(lw_band[0] / 1000)}~{int(lw_band[1] / 1000)} μm)",
+                LW_BAND_COLOR,
+            )
         )
-    ax.legend(
-        legend_handles,
-        legend_labels,
-        loc="upper right",
-        ncol=1,
-        frameon=False,  # 无白底外框（nature-figure 规范 + 用户确认）
-        handlelength=2.2,
-        labelspacing=0.4,
-    )
 
-    # 关键指标（PAR 透过率 / 发射率）：放在坐标框内右中部，避免与右上角 5 项图例重叠
-    annotations = []
+    total = 0.02
+    for kind, label, _color in items:
+        mark_w = seg_w if kind == "line" else swatch_w
+        total += mark_w + gap + _text_width_frac(label) + inter_gap
+    fontsize = max(7.2, min(9.0, 9.0 * 0.95 / max(total, 1e-6)))
+
+    cursor = 0.02
+    for kind, label, color in items:
+        mark_w = seg_w if kind == "line" else swatch_w
+        if kind == "line":
+            ax.add_line(
+                Line2D(
+                    [cursor, cursor + mark_w],
+                    [line_y, line_y],
+                    transform=ax.transAxes,
+                    color=color,
+                    linewidth=2.0,
+                    solid_capstyle="butt",
+                    clip_on=False,
+                )
+            )
+        else:
+            ax.add_patch(
+                Rectangle(
+                    (cursor, line_y - swatch_h / 2),
+                    swatch_w,
+                    swatch_h,
+                    transform=ax.transAxes,
+                    facecolor=color,
+                    edgecolor="#9e9e9e",
+                    linewidth=0.6,
+                    clip_on=False,
+                )
+            )
+        ax.text(
+            cursor + mark_w + gap,
+            line_y,
+            label,
+            transform=ax.transAxes,
+            ha="left",
+            va="center",
+            fontsize=fontsize,
+            clip_on=False,
+        )
+        cursor += mark_w + gap + _text_width_frac(label) + inter_gap
+
+    metrics = []
     if par_mean_t is not None:
-        annotations.append(tr(lang, "par_mean", v=par_mean_t))
+        metrics.append(tr(lang, "par_mean", v=par_mean_t))
     if emissivity is not None:
-        annotations.append(tr(lang, "emissivity", v=emissivity))
-    if annotations:
-        # ha=right 右对齐；y=0.48 居中靠下，不压图例
+        metrics.append(tr(lang, "emissivity", v=emissivity))
+    if metrics:
         ax.text(
             0.98,
-            0.48,
-            "\n".join(annotations),
+            metric_y,
+            "　·　".join(metrics),
             transform=ax.transAxes,
             ha="right",
-            va="top",
-            fontsize=8.5,
-            linespacing=1.6,
-            bbox=None,
+            va="center",
+            fontsize=fontsize,
+            clip_on=False,
         )
+
+
+def render_tra_comparison_chart(
+    schemes: Sequence[Mapping[str, Any]],
+    lang: str = "zh",
+) -> Figure:
+    """TRA 光谱对比图（历史对比专用）：7 面板大图，每面板多方案曲线。
+
+    面板排布顺序与性能计算显示模式一致：
+    透射率 / 吸收率 / 反射率 / 吸收+透射 / 反射+透射 / 透射+反射 / 反射+透射+吸收。
+    单量面板直接画线；双量面板用线型区分分量（实线=前量、虚线=后量）；
+    三量面板用实线/虚线/点线区分 T/A/R。方案之间用颜色区分（共享图例）。
+    """
+    apply_style()
+    if len(schemes) < 2:
+        raise ValueError("TRA 光谱对比至少需要 2 个方案")
+    wl_by_scheme: list[NDArray[np.float64]] = []
+    for scheme in schemes:
+        wl = np.asarray(scheme["wavelengths_nm"], dtype=np.float64)
+        for key in ("transmittance", "reflectance", "absorptance"):
+            values = np.asarray(scheme[key], dtype=np.float64)
+            if values.shape != wl.shape or wl.size < 2:
+                raise ValueError(f"方案「{scheme.get('name', '?')}」光谱数据非法")
+        wl_by_scheme.append(wl)
+
+    # 面板顺序与性能计算显示模式一致
+    panels: list[tuple[str, tuple[tuple[str, str, str], ...]]] = [
+        ("tra_t", (("transmittance", "-", ""),)),
+        ("tra_a", (("absorptance", "-", ""),)),
+        ("tra_r", (("reflectance", "-", ""),)),
+        (
+            "tra_at",
+            (
+                ("absorptance", "-", "tra_hint_solid"),
+                ("transmittance", "--", "tra_hint_dashed"),
+            ),
+        ),
+        (
+            "tra_rt",
+            (
+                ("reflectance", "-", "tra_hint_solid"),
+                ("transmittance", "--", "tra_hint_dashed"),
+            ),
+        ),
+        (
+            "tra_tr",
+            (
+                ("transmittance", "-", "tra_hint_solid"),
+                ("reflectance", "--", "tra_hint_dashed"),
+            ),
+        ),
+        (
+            "tra_rta",
+            (
+                ("transmittance", "-", "tra_hint_solid"),
+                ("absorptance", "--", "tra_hint_dashed"),
+                ("reflectance", ":", "tra_hint_dotted"),
+            ),
+        ),
+    ]
+
+    n = len(schemes)
+    colors = [NATURE_PALETTE[i % len(NATURE_PALETTE)] for i in range(n)]
+    fig, axes = plt.subplots(
+        2, 4, figsize=(16.0, 8.2), constrained_layout=True
+    )
+    axes_flat = np.atleast_1d(axes).ravel()
+
+    wl_all = np.concatenate(wl_by_scheme)
+    wl_min, wl_max = float(np.min(wl_all)), float(np.max(wl_all))
+    span = max(wl_max - wl_min, 1.0)
+
+    for panel_idx, (title_key, series_specs) in enumerate(panels):
+        ax = axes_flat[panel_idx]
+        for scheme_idx, scheme in enumerate(schemes):
+            wl = wl_by_scheme[scheme_idx]
+            for field, linestyle, _hint in series_specs:
+                ax.plot(
+                    wl,
+                    np.asarray(scheme[field], dtype=np.float64),
+                    color=colors[scheme_idx],
+                    linestyle=linestyle,
+                    linewidth=1.5,
+                )
+        # 面板标题：组合名 + 线型说明（多分量面板）
+        hint_parts = []
+        field_keys = {
+            "transmittance": "tra_t",
+            "absorptance": "tra_a",
+            "reflectance": "tra_r",
+        }
+        for field, _linestyle, hint_key in series_specs:
+            if not hint_key:
+                continue
+            field_name = tr(lang, field_keys[field])
+            hint_parts.append(f"{tr(lang, hint_key)}：{field_name}")
+        title = tr(lang, title_key)
+        if hint_parts:
+            title = f"{title}\n（{' · '.join(hint_parts)}）"
+        ax.set_title(title, fontsize=10.5)
+        ax.set_xlim(wl_min - 0.05 * span, wl_max + 0.05 * span)
+        ax.set_ylim(-0.02, 1.02)
+        ax.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+        ax.set_yticklabels(["0", "0.2", "0.4", "0.6", "0.8", "1"])
+        if panel_idx >= 4:
+            ax.set_xlabel(tr(lang, "wavelength_axis"))
+        if panel_idx % 4 == 0:
+            ax.set_ylabel(tr(lang, "ratio_axis"))
+
+    # 第 8 个空位隐藏
+    axes_flat[7].set_visible(False)
+    fig.suptitle(tr(lang, "tra_comparison_title"), fontsize=TITLE_FONT_SIZE)
+    # 方案共享图例：图底居中（保存时 tight bbox 已包含）
+    fig.legend(
+        [
+            Line2D([0], [0], color=colors[i], lw=1.8)
+            for i in range(n)
+        ],
+        [str(scheme.get("name", f"scheme{i + 1}")) for i, scheme in enumerate(schemes)],
+        loc="lower center",
+        bbox_to_anchor=(0.5, -0.045),
+        ncol=min(n, 6),
+        frameon=False,
+        handlelength=2.0,
+        columnspacing=1.2,
+    )
     return fig
 
 
@@ -248,7 +448,6 @@ def render_match_chart(
     ax.set_xticklabels([tr(lang, dim) for dim in dims])
     ax.set_ylim(0.0, 1.0)
     ax.set_title(tr(lang, "match_title"), pad=22)
-    ax.legend(loc="upper right", bbox_to_anchor=(1.25, 1.1))
     return fig
 
 
@@ -278,6 +477,29 @@ def _match_bar_chart(
             f"{value:.2f}", va="center", fontsize=8,
         )
     return fig
+
+
+# 内置材料名中英对照（结构示意图英文模式使用；未收录名称保持原样显示）
+MATERIAL_NAME_EN: dict[str, str] = {
+    "聚乙烯膜（PE）": "Polyethylene film (PE)",
+    "低密度聚乙烯膜（LDPE）": "LDPE film",
+    "乙烯-醋酸乙烯酯膜（EVA）": "EVA film",
+    "聚氯乙烯膜（PVC）": "PVC film",
+    "聚酯膜（PET）": "PET film",
+    "硅（Si）": "Silicon (Si)",
+    "金（Au）": "Gold (Au)",
+    "聚甲基丙烯酸甲酯（PMMA）": "PMMA",
+    "硒化锌（ZnSe）": "ZnSe",
+    "二氧化硅": "Silica (SiO₂)",
+    "二氧化钛": "Titanium dioxide (TiO₂)",
+}
+
+
+def _localize_layer_name(name: str, lang: str) -> str:
+    """结构图材料名本地化：英文模式优先用内置对照表，未收录保持原名。"""
+    if lang != "zh":
+        return MATERIAL_NAME_EN.get(name, name)
+    return name
 
 
 def render_structure_chart(
@@ -318,7 +540,7 @@ def render_structure_chart(
             )
         )
         patches.append(rect)
-        name = str(layer.get("name", ""))
+        name = _localize_layer_name(str(layer.get("name", "")), lang)
         thickness_text = tr(lang, "layer_thickness", v=thicknesses[idx])
         ax.text(
             x + width / 2, 0.5, f"{name}\n{thickness_text}",

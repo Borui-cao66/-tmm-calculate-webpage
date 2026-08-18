@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated, Any
 
 import matplotlib.pyplot as plt
 from fastapi import APIRouter, Body, Depends, Query
@@ -13,11 +13,69 @@ from app.charts.i18n import tr
 from app.charts.storage import save_chart
 from app.database import get_db
 from app.errors import VALIDATION_ERROR, AppError
-from app.services import chart_service, record_service
+from app.models import RecordLayer
+from app.services import calculation_service, chart_service, record_service
+
+if TYPE_CHECKING:
+    from app.models import CalculationRecord
 
 router = APIRouter(prefix="/api/records", tags=["记录"])
 
 DbSession = Annotated[Session, Depends(get_db)]
+
+
+def _build_tra_charts(
+    db: Session,
+    records: list[CalculationRecord],
+    language: str,
+) -> list[schemas.ChartFileOut]:
+    """按 config+layers 重算各记录全光谱，生成 TRA 光谱对比图。
+
+    任一记录重算失败（材料被删/波长覆盖变化等）时跳过该记录；
+    成功方案数 <2 时返回空列表（前端不显示 TRA 对比区块）。
+    """
+    schemes: list[dict[str, Any]] = []
+    for record in records:
+        try:
+            layers_rows = (
+                db.query(RecordLayer)
+                .filter(RecordLayer.record_id == record.id)
+                .order_by(RecordLayer.layer_index)
+                .all()
+            )
+            request = schemas.CalculationRequest(
+                layers=[
+                    schemas.LayerIn(
+                        material_id=layer.material_id,
+                        thickness=layer.thickness,
+                        unit=layer.unit,
+                    )
+                    for layer in layers_rows
+                ],
+                config=schemas.CalculationConfigIn(
+                    **((record.config or {}) if isinstance(record.config, dict) else {})
+                ),
+            )
+            result = calculation_service.calculate(db, request)
+        except Exception:
+            continue
+        optical = result.optical
+        schemes.append(
+            {
+                "name": record.name,
+                "wavelengths_nm": optical.wavelengths_nm,
+                "transmittance": optical.transmittance,
+                "reflectance": optical.reflectance,
+                "absorptance": optical.absorptance,
+            }
+        )
+    if len(schemes) < 2:
+        return []
+    fig = chart_service.render_tra_comparison_chart(schemes, lang=language)
+    try:
+        return save_chart(fig, "tra_comparison", bbox_tight=True)
+    finally:
+        plt.close(fig)
 
 
 @router.post("", response_model=schemas.RecordOut, status_code=201)
@@ -105,11 +163,13 @@ def compare_pair(
             charts = save_chart(fig, "comparison")
         finally:
             plt.close(fig)
+    tra_charts = _build_tra_charts(db, [r1, r2], language)
     return schemas.PairCompareOut(
         record1=record_service.to_summary(r1),
         record2=record_service.to_summary(r2),
         rows=rows,
         charts=charts,
+        tra_charts=tra_charts,
     )
 
 
@@ -162,8 +222,10 @@ def compare_multi(
                 charts = save_chart(fig, "comparison")
             finally:
                 plt.close(fig)
+    tra_charts = _build_tra_charts(db, records, language)
     return schemas.MultiCompareOut(
         sort_by=sort_by,
         records=summaries,
         charts=charts,
+        tra_charts=tra_charts,
     )

@@ -111,7 +111,7 @@ window.App = window.App || {};
     try {
       var resp = await ui.run(function () { return api.post('/api/ai/analyze', payload); });
       document.getElementById('ai-analysis-out').innerHTML =
-        '<div class="markdown-body">' + ui.escapeHtml(resp.analysis) + '</div>';
+        '<div class="markdown-body">' + App.ui.renderMarkdown(resp.analysis) + '</div>';
       appendAiEntry('analyze', null, resp.analysis);
       ui.toast('分析完成', 'success');
     } catch (err) {
@@ -127,12 +127,11 @@ window.App = window.App || {};
     }
     var block = ui.el(
       '<div class="card" style="margin:6px 0;padding:10px 12px">' +
-      '<div class="ai-q" style="font-weight:600;color:' + (role === 'user' ? '#2f6690' : '#1f7a5c') + '">' +
-      (role === 'user' ? '问：' : '答：') + '</div>' +
+      '<div class="ai-q" style="font-weight:600;color:' + (role === 'user' ? '#2f6690' : '#1f7a5c') + '"></div>' +
       '<div class="markdown-body" style="margin-top:4px"></div></div>'
     );
-    block.querySelector('.ai-q').textContent = (role === 'user' ? '问：' : '答：') + content;
-    block.querySelector('.markdown-body').textContent = content;
+    block.querySelector('.ai-q').textContent = (role === 'user' ? '问：' : '答：');
+    block.querySelector('.markdown-body').innerHTML = App.ui.renderMarkdown(content);
     log.appendChild(block);
     log.scrollTop = log.scrollHeight;
   }

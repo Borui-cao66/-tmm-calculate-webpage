@@ -29,10 +29,12 @@ def save_chart(
     chart_type: str,
     formats: tuple[str, ...] = DEFAULT_FORMATS,
     out_dir: Path | None = None,
+    bbox_tight: bool = False,
 ) -> list[ChartFileOut]:
     """保存 figure 为指定格式文件，返回文件清单。
 
     文件名含随机 uuid，重复生成不冲突。out_dir 缺省为配置的 data/charts。
+    bbox_tight=True 时以 tight bbox 落盘，保留坐标区外的图例（不裁切）。
     """
     directory = out_dir if out_dir is not None else CHARTS_DIR
     directory.mkdir(parents=True, exist_ok=True)
@@ -40,7 +42,12 @@ def save_chart(
     files: list[ChartFileOut] = []
     for fmt in formats:
         filename = f"chart_{chart_type}_{uid}.{fmt}"
-        fig.savefig(directory / filename, format=fmt, dpi=300)
+        fig.savefig(
+            directory / filename,
+            format=fmt,
+            dpi=300,
+            bbox_inches="tight" if bbox_tight else None,
+        )
         files.append(
             ChartFileOut(
                 type=chart_type,

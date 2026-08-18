@@ -267,7 +267,7 @@ window.App = window.App || {};
       ui.toast('两两对比需要恰好勾选 2 条记录', 'error');
       return;
     }
-    var lang = App.state.language || 'zh';
+    var lang = (App.state && App.state.language) || 'zh';
     try {
       var data = await ui.run(function () {
         return api.post('/api/records/compare/pair?language=' + lang, ids);
@@ -276,6 +276,31 @@ window.App = window.App || {};
     } catch (err) {
       // run 已提示
     }
+  }
+
+  // TRA 光谱对比：独立区块（图表较复杂，单独大图展示，与方案性能对比分开）
+  function traChartHtml(data) {
+    var files = data.tra_charts || [];
+    var svg = null;
+    var png = null;
+    for (var i = 0; i < files.length; i += 1) {
+      if (files[i].format === 'svg') {
+        svg = files[i];
+      } else if (files[i].format === 'png') {
+        png = files[i];
+      }
+    }
+    if (!svg) {
+      return '';
+    }
+    return (
+      '<div class="card" style="margin-top:12px"><h3>TRA 光谱对比</h3>' +
+      '<div class="chart-box chart-box-wide"><figure>' +
+      '<img class="chart-img" src="' + App.ui.cacheBust(svg.url) + '" alt="TRA 光谱对比">' +
+      '<figcaption>TRA 光谱对比（透射率 / 吸收率 / 反射率 / 吸收+透射 / 反射+透射 / 透射+反射 / 反射+透射+吸收）' +
+      (png ? '　<a class="btn small secondary" href="' + App.ui.cacheBust(png.url) + '" download>下载 PNG</a>' : '') +
+      '</figcaption></figure></div></div>'
+    );
   }
 
   function renderPairResult(data) {
@@ -298,7 +323,8 @@ window.App = window.App || {};
       '<div class="table-wrap"><table class="data-table">' +
       '<thead><tr><th>指标</th><th>' + ui.escapeHtml(data.record1.name) + '</th>' +
       '<th>' + ui.escapeHtml(data.record2.name) + '</th><th>差异（值/百分比）</th></tr></thead>' +
-      '<tbody>' + rows + '</tbody></table></div>' + chartHtml + '</div>';
+      '<tbody>' + rows + '</tbody></table></div>' + chartHtml + '</div>' +
+      traChartHtml(data);
     box.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
@@ -308,7 +334,7 @@ window.App = window.App || {};
       ui.toast('汇总对比需要至少勾选 2 条记录', 'error');
       return;
     }
-    var lang = App.state.language || 'zh';
+    var lang = (App.state && App.state.language) || 'zh';
     try {
       var data = await ui.run(function () {
         return api.post('/api/records/compare/multi?language=' + lang, ids);
@@ -341,7 +367,8 @@ window.App = window.App || {};
     box.innerHTML =
       '<div class="card"><h3>汇总对比（' + data.records.length + ' 条记录）</h3>' +
       '<div class="table-wrap"><table class="data-table"><thead><tr>' + head + '</tr></thead>' +
-      '<tbody>' + rows + '</tbody></table></div>' + chartHtml + '</div>';
+      '<tbody>' + rows + '</tbody></table></div>' + chartHtml + '</div>' +
+      traChartHtml(data);
     box.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 

@@ -22,5 +22,8 @@ data/app.log
 .idea/
 .vscode/
 
+# DSH 安装的 skill 副本（源文件在 skills/ 目录，副本不入库）
+.dsh/
+
 # Playwright 浏览器二进制（体积巨大，不入库）
 .playwright-browsers/

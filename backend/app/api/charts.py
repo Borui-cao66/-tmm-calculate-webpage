@@ -30,6 +30,7 @@ def _render_and_save(
     render: Callable[..., Figure],
     chart_type: str,
     lang: str,
+    bbox_tight: bool = False,
     **kwargs: Any,
 ) -> ChartFilesOut:
     """渲染图表并落盘 PNG/SVG，返回文件清单。"""
@@ -38,7 +39,7 @@ def _render_and_save(
     except ValueError as exc:
         raise AppError(VALIDATION_ERROR, f"图表参数非法：{exc}", {}) from exc
     try:
-        files = save_chart(fig, chart_type)
+        files = save_chart(fig, chart_type, bbox_tight=bbox_tight)
     finally:
         plt.close(fig)
     return ChartFilesOut(files=files)
@@ -51,6 +52,7 @@ def spectrum_chart(req: SpectrumChartIn) -> ChartFilesOut:
         chart_service.render_spectrum_chart,
         "spectrum",
         req.language,
+        bbox_tight=True,
         wavelengths_nm=req.wavelengths_nm,
         transmittance=req.transmittance,
         reflectance=req.reflectance,
