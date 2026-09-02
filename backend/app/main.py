@@ -69,9 +69,9 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(
-    title="复合薄膜性能计算网页",
+    title="以tmm算法为核心的复合薄膜性能计算网页",
     description="面向农业温室/大棚覆盖膜的多层复合薄膜性能计算平台",
-    version="0.1.0",
+    version="1.0.0",
     lifespan=lifespan,
 )
 register_exception_handlers(app)
